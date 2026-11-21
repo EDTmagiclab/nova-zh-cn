@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="NOVA icon">
+  <title>NOVA</title>
+  <defs><radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#FFC94A" stop-opacity="0.55"/><stop offset="1" stop-color="#FFC94A" stop-opacity="0"/></radialGradient></defs>
+  <rect width="128" height="128" rx="28" fill="#141417"/>
+  <circle cx="64" cy="64" r="34" fill="url(#glow)"/>
+  <circle cx="64" cy="64" r="40" fill="none" stroke="#FEB518" stroke-width="12"/>
+  <path fill="#FEB518" d="M64,40 L69,59 L88,64 L69,69 L64,88 L59,69 L40,64 L59,59 Z"/>
+  <path fill="#FEB518" opacity="0.85" d="M64,52 L72,56 L76,64 L72,72 L64,76 L56,72 L52,64 L56,56 Z" transform="rotate(45 64 64)"/>
+</svg>

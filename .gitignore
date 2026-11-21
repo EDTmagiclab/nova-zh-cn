@@ -1,0 +1,43 @@
+# build outputs
+developer/out/
+developer/host/sim
+developer/test/**/*.bin
+developer/test/**/*.elf
+developer/test/**/*.sym
+developer/test/**/*.log
+developer/tmp.*
+*.o
+*.ppm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# port13 model cache (rebuilt from the firmware workspace)
+developer/tools/port13/cache/
+
+# firmware workspace (bring your own, never commit): see developer/DEVELOPERS.md
+/decrypted_*/
+/dumps/
+/firmware/
+/candidates/
+/keys/
+/tmp/
+/work/
+
+# release and installer artefacts
+tools/release/out/
+installer/logs/
+installer/backups/
+installer/state/
+*.zip
+*.sha256
+
+# editors / OS
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

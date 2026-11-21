@@ -1,0 +1,17 @@
+# Installed by install-windows.bat and install-macos.command into the private .venv, with
+#   pip install --require-hashes --only-binary=:all: -r requirements-launcher.txt
+# Only purpose: libusb-1.0 for Windows/macOS (the installer itself uses only the Python standard library).
+# Hashes from pypi.org (JSON API), checked 2026-11-21.
+libusb-package==1.0.26.4 \
+    --hash=sha256:ce3711a82a2b4b9936a6268c9cbad794c34ae3b1b2c5cc9aeced8340db678668 \
+    --hash=sha256:4ef4accbadd40f8a054b0298604555d8175ebd376a87978302a83d0311a0b116 \
+    --hash=sha256:44baf60d639f97e61d2091212295b9f34e7ca58082c355f5fab44ad46ac4595e \
+    --hash=sha256:41cf65507337277bd2a5b9ce3b4f4744214a3c42cdca7b31cade824b168f34cb \
+    --hash=sha256:dad68fc57d3e0562c2bd705ab8cbafbf27047b86bff74643c01f084b00a48557 \
+    --hash=sha256:7ce9d8754b3531b4562ed209a807d80b8b6b82b1a6191726be1b9e5478b36a25 \
+    --hash=sha256:9d1f5c925e11ecc9f0b9af888d45fd696fd96cf666b42694ee8c8628b5b4cd9a \
+    --hash=sha256:cd8c1f5df3906444ba6eff82ef44a75515b0444b76bba8abf21cc8569637af63
+importlib-resources==6.4.5 \
+    --hash=sha256:ac29d5f956f01d5e4bb63102a5a19957f1b9175e45649977264a1416783bb717
+zipp==3.20.2 ; python_version < "3.10" \
+    --hash=sha256:a817ac80d6cf4b23bf7f2828b7cabf326f15a001bea8b1f9b49631780ba28350

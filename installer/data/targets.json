@@ -1,0 +1,643 @@
+{
+  "format": 1,
+  "_comment": [
+    "Supported-target data for the GX80 installer. Every value here has a source; see map/install-design.md.",
+    "A second firmware version is added as one more entry in 'firmware' (packages, expected hashes, addresses),",
+    "and removed from 'known_unsupported'. No code change is needed for that."
+  ],
+  "usb": {
+    "vid": "0x04da",
+    "pid": "0x2370"
+  },
+  "version_word_addr": "0xa0002",
+  "project_key": {
+    "path": "keys/gx80_custom_p256.json",
+    "public_key_le": "a5178116e0337d87219c65323d2b0f5bcc5964b571646953595572f447c13a94adb3f7d5cef9c517bb7cecc7d59e74f1c71c215185de367d56dde83b9bc0284d"
+  },
+  "known_unsupported": [],
+  "firmware": [
+    {
+      "id": "v1.2",
+      "label": "1.2",
+      "version_word": "0x0120",
+      "official_package": {
+        "name": "GX80_V12.bin",
+        "sha256": "6148ec81c67faa7e2e5be9ec8bd692d654f56d87aa6ad804237c1cb229eb5fa9",
+        "size": 75681792,
+        "search": [
+          "firmware/GX80_V12.bin",
+          "ext/opencode_tmp/gx80-firmware/GX80_V12.bin",
+          "~/Downloads/GX80_V12.bin"
+        ],
+        "download": "DMC-GX80 body firmware Ver.1.2 (GX80_V12.exe for Windows; run it to unpack GX80_V12.bin)",
+        "download_site": "http://panasonic.jp/support/global/cs/dsc/"
+      },
+      "identity": {
+        "area": "0x20",
+        "word_index": "0x5ea0",
+        "words": 24,
+        "manufacturer": "Panasonic",
+        "models": [
+          "DMC-GX80",
+          "DMC-GX85",
+          "DMC-GX7MK2"
+        ]
+      },
+      "settings": {
+        "init_state_addr": "0x40426",
+        "area_code_addr": "0x40428",
+        "region_gate_addr": "0x4025b",
+        "pal_latch_addr": "0x1d7bc40",
+        "hw_latch_addr": "0x1f53b4c"
+      },
+      "battery": {
+        "bar_code_addr": "0x1d7866c",
+        "ok_codes": [
+          1
+        ],
+        "meaning": {
+          "1": "3 bars (full)",
+          "2": "2 bars",
+          "3": "1 bar",
+          "4": "empty",
+          "5": "exhausted",
+          "6": "error"
+        }
+      },
+      "areas": {
+        "_comment": "Area (model suffix) codes named in the firmware's area table 0x4668a6 (HIDDEN_FUNCTIONS.md section 5) with the market model the firmware shows for each code when region rules apply (state 1). Only EG has been flashed. Codes handled by the firmware but unnamed (0x10d, 0x114, 0x117-0x119, 0x120, 0x121) are refused.",
+        "tested": [
+          "0x102"
+        ],
+        "known": {
+          "0x100": {
+            "name": "JP",
+            "model": "GX80"
+          },
+          "0x001": {
+            "name": "P",
+            "model": "GX85"
+          },
+          "0x122": {
+            "name": "PP",
+            "model": "GX85"
+          },
+          "0x00c": {
+            "name": "PC",
+            "model": "GX80"
+          },
+          "0x103": {
+            "name": "PL",
+            "model": "GX80"
+          },
+          "0x102": {
+            "name": "EG",
+            "model": "GX80"
+          },
+          "0x109": {
+            "name": "EB",
+            "model": "GX80"
+          },
+          "0x10b": {
+            "name": "GN",
+            "model": "GX85"
+          },
+          "0x104": {
+            "name": "GD",
+            "model": "GX85"
+          },
+          "0x105": {
+            "name": "GC",
+            "model": "GX85"
+          },
+          "0x106": {
+            "name": "GT",
+            "model": "GX85"
+          },
+          "0x107": {
+            "name": "GK",
+            "model": "GX85"
+          },
+          "0x108": {
+            "name": "EF",
+            "model": "GX80"
+          },
+          "0x10a": {
+            "name": "EE",
+            "model": "GX80"
+          },
+          "0x10e": {
+            "name": "GJ",
+            "model": "GX80"
+          },
+          "0x10f": {
+            "name": "SG",
+            "model": "GX80"
+          },
+          "0x110": {
+            "name": "LB",
+            "model": "GX80"
+          },
+          "0x111": {
+            "name": "EC",
+            "model": "GX80"
+          },
+          "0x112": {
+            "name": "GH",
+            "model": "GX85"
+          },
+          "0x113": {
+            "name": "EP",
+            "model": "GX80"
+          },
+          "0x11b": {
+            "name": "GA",
+            "model": "GX80"
+          },
+          "0x11d": {
+            "name": "JP (GX7MK2)",
+            "model": "GX7MK2"
+          },
+          "0x015": {
+            "name": "OLY",
+            "model": "GX80"
+          },
+          "0x124": {
+            "name": "RE",
+            "model": "GX80"
+          }
+        }
+      },
+      "blocks": {
+        "_comment": "SHA-256 of 1 KiB RAM blocks (linked addresses; service address = 0x80000000 + linked). 'ldr' covers only 0x3f000..0x3f0ff (the loader status cells at 0x3f100 change at run time).",
+        "key": {
+          "addr": "0x65b800",
+          "len": 1024,
+          "official": "1d4da0c236c5f99786b6a9c9301cf280c0066647080e4cc80e19560c4a042e8c",
+          "custom": "520c966938d62c392f7276b9089a2cd42c0df7d245ed718774c0514836900536"
+        },
+        "hook": {
+          "addr": "0x1a7c00",
+          "len": 1024,
+          "official": "6f32d7f22dc63c9ce39e127e92be77d0aaf29a196a64256d778204b86fc0a9c6",
+          "loader": "acd507f3cda8a9ff09ea3ba304893c0c5ed2ccb768602a2ab90d211f431479a7"
+        },
+        "ldr": {
+          "addr": "0x3f000",
+          "len": 256,
+          "official": "3d6876a0146de8576eb2395a858de1213d1b92c65b779df3a331cfd5a4584546",
+          "loader": "047ff3f2373b803dadd970fc3f3e38ddb84e49b79175b108be1de2e2e86e85cc"
+        },
+        "version": {
+          "addr": "0xa0000",
+          "len": 1024,
+          "official": "23e0f01ff494ec6d5bde6d063a9e3aed88c8ff6e56222b150581bd298dde1e3b"
+        }
+      },
+      "samples": {
+        "_comment": "Program blocks identical in the official image, in the modified image and in the owner's stock RAM dump (dumps/gx80_mem_22m.bin). 0x3c400 and 0x40000..0x85000 are excluded: settings live there at run time.",
+        "0xa0400": "cee42edea3a5fcaae4a649ea367ecd000f1e4606448facb5fa909a31be41940d",
+        "0xcf400": "84c19c36bde9b5a48be32c933474bb85034f2e3929c954ba5891f73294175688",
+        "0xfe400": "e3a9faa8963c3485865fa52e31ba189a439f0b6066e075504584c7d1318d4199",
+        "0x12d400": "6d68bc13e3c68079f9fe9f9581c0e43685b98a3f8c6352c91e691da28f381ca8",
+        "0x15c400": "d221419ef97534166814835a870021ca41f0b9888aef5eba477041a4dcc97c3b",
+        "0x18b400": "07c01e8d38bd2ef75585cdcc72c0aa1e12e3da77cb24f6a16b009513d8a9f72e",
+        "0x1ba400": "4168b989f803eb5f67d0c24bf06ebdab4a0d5ec45186e7ff6a345664da7688cf",
+        "0x1e9400": "8f1bbac5fc2241af6c339ae1459d94b9fd2f2dead7de2f1fa9a8e8511fd51eb4",
+        "0x218400": "7cd5a3cb0f74fe36b98b7ad27818c602ec9b30a9da216fa1ff74b47933f6fdd6",
+        "0x247400": "e4f0acd5ed5d095dcfe686b3df89278bff56ade9cfed67d226f4c54ff0c87307",
+        "0x276400": "2e9564014f72d0086069c6ed8d0517263a048363573feb42a68e4fd544494645",
+        "0x2a5400": "93074bf39cab862f60dba10fed0812c3df93da0247c0768d773ee04eb831deda",
+        "0x2d4400": "abcaf376220746773384bc23388fd6d9be3054b01ca2af473c5f3fbca42c5196",
+        "0x303400": "33770150602c94529c6d9f9b3c5e86fd165abf9ec2084bf2397ec317e54bd28b",
+        "0x332400": "357760433e96b9ceb454015c828c3797d9f743c924c5bb5d4ac6fd000021d43a",
+        "0x361400": "a728d150a2417f4f0d9663e4700c89ba3e5dfb2fe2dc199644f9196d9f3f72eb",
+        "0x390400": "5172bdf510c6d2f284fb6feab83ec5566d186b767a9adecd5f9bbafd31ad8879",
+        "0x3bf400": "e92a78cb94eca4376de6c3852cf8dae72dec78e415f3bfd87980e69af8000f46",
+        "0x3ee400": "44e79aedd1f108f87855eee1924d2729e0d50f7501691f6df000f1ef5fb6df40",
+        "0x41d400": "4913246d236a07188f9576e740c7ccf38dd0f58982cb5b49b89f4e24338188de",
+        "0x44c400": "86c13c2befe66ef28bc899be16a40b8c745a09e078197f2ebed7dc839d37a2ca",
+        "0x47b400": "c6a3fe473abc1714eb37aba4228124c69e104d53b38342cb3a64c5ac74d767fe",
+        "0x4ab400": "0b7f42f15aef200c55d99dea3c84a0cafcbf8f0dfdfbe73fb8b6d894ed7b68ab",
+        "0x4da400": "367df7bfb80235b520e1e64210cecca57a5d5bae29936ce01f80aab904f5d75c"
+      },
+      "loader_status": {
+        "addr": "0x3f100",
+        "payload_addr": "0x800000"
+      },
+      "test_payload": {
+        "path": "loader/payload_a.bin",
+        "sha256": "d86ea6707a6f6312a5c403dae98de9c48206bfe7fe6cfc4d9baefbb564dec0f2",
+        "expect": {
+          "open_rc": 0,
+          "bytes_read": 24,
+          "ret": "0x1234",
+          "min_tries": 1,
+          "cell": "0x600dc0de"
+        }
+      },
+      "card_name": "GX80_V12.bin",
+      "header_bump": [
+        {
+          "offset": "0x1c",
+          "old": "0x20",
+          "new": "0x21"
+        },
+        {
+          "offset": "0x2bc",
+          "old": "0x20",
+          "new": "0x21"
+        }
+      ],
+      "packages": {
+        "key": {
+          "file": "candidates/gx80_v12_key_v121_signed.bin",
+          "sha256": "d9eaf4cdb8269839d6c8d0cdcdfcb8494395eb30a78e8f3c8b3074db88129c8c",
+          "size": 75681792,
+          "result_state": "keyed",
+          "recipe": [
+            {
+              "kind": "pubkey",
+              "component": "program",
+              "offset": "0x63b8d2"
+            }
+          ],
+          "history": "Flash 2 on the owner's camera (GX80_MOD_STATUS.md, 'Secondo flash')"
+        },
+        "loader6": {
+          "file": "candidates/gx80_v12_loader6_v121_signed.bin",
+          "sha256": "6c3448bfb475639d658004d51703336b4544296a35d78d57bddabe3e46670a6c",
+          "size": 75681792,
+          "result_state": "installed",
+          "recipe": [
+            {
+              "kind": "loader_json",
+              "path": "loader/loader_v6_final.json",
+              "component": "program",
+              "link_base": "0x20000"
+            },
+            {
+              "kind": "pubkey",
+              "component": "program",
+              "offset": "0x63b8d2"
+            }
+          ],
+          "history": "Flash 3 on the owner's camera, the firmware installed today (GX80_MOD_STATUS.md, 'Terzo flash')"
+        },
+        "identical": {
+          "file": "candidates/gx80_v12_identical_v121_signed.bin",
+          "sha256": "0fb61b3478733bfcf7dfd8dcc90dd18980ef8bfe140d9b40be1b97692f23c227",
+          "size": 75681792,
+          "result_state": "stock",
+          "recipe": [],
+          "history": "Flash 1 on the owner's camera (official v1.2 content, custom signature). Also the candidate for going back to stock (never tested for that)."
+        }
+      },
+      "routes": {
+        "tested": {
+          "packages": [
+            "key",
+            "loader6"
+          ],
+          "note": "Repeats flashes 2 and 3 of the owner's camera exactly. Default."
+        },
+        "direct": {
+          "packages": [
+            "loader6"
+          ],
+          "note": "One flash: loader6 package with the key applied in RAM. Never done on a camera."
+        },
+        "with-rehearsal": {
+          "packages": [
+            "identical",
+            "key",
+            "loader6"
+          ],
+          "note": "Repeats flashes 1, 2 and 3 exactly (flash 1 rewrites the official content)."
+        }
+      },
+      "default_route": "tested",
+      "restore_package": "identical",
+      "ram_key": {
+        "tool": "script",
+        "fallback": "builtin",
+        "key_addr": "0x65b8d2",
+        "block": "key"
+      },
+      "unrestricted": {
+        "init_state": 0,
+        "pal_latch": 0,
+        "_comment": "Read-only indicator of regional video restrictions: the owner's camera has initial-settings state 0 and PAL latch 0 (HIDDEN_FUNCTIONS.md sections 1 and 5: regional rules - PAL/NTSC, language list, model name - apply only in state 1). Removing the restrictions is a manual service-menu procedure documented by the owner in dist/REGION-UNLOCK.md; the installer never does it."
+      }
+    },
+    {
+      "id": "v1.3",
+      "label": "1.3",
+      "version_word": "0x0130",
+      "official_package": {
+        "name": "GX80_V13.bin",
+        "sha256": "febb489d449e4a1c24696c3004822a6a458dc8a60416e57f8475556b57b0a070",
+        "size": 75681792,
+        "search": [
+          "firmware/GX80_V13.bin",
+          "firmware/GX80_V13.zip",
+          "ext/opencode_tmp/gx80-firmware/GX80_V13.bin",
+          "ext/opencode_tmp/gx80-firmware/GX80_V13.zip",
+          "~/Downloads/GX80_V13.zip",
+          "~/Downloads/GX80_V13.bin"
+        ],
+        "download": "DMC-GX80 body firmware Ver.1.3 (GX80_V13.zip, which contains GX80_V13.bin)",
+        "download_site": "http://panasonic.jp/support/global/cs/dsc/",
+        "zip_sha256": "2afeb750df5609dc72c6e697f6bdc16bf67e3665b4a4d9edd23dbcb694cdd21e"
+      },
+      "identity": {
+        "area": "0x20",
+        "word_index": "0x5ea0",
+        "words": 24,
+        "manufacturer": "Panasonic",
+        "models": [
+          "DMC-GX80",
+          "DMC-GX85",
+          "DMC-GX7MK2"
+        ]
+      },
+      "settings": {
+        "init_state_addr": "0x40426",
+        "area_code_addr": "0x40428",
+        "region_gate_addr": "0x4025b",
+        "pal_latch_addr": "0x1d7bc48",
+        "hw_latch_addr": "0x1f53b4c"
+      },
+      "battery": {
+        "bar_code_addr": "0x1d78670",
+        "ok_codes": [
+          1
+        ],
+        "meaning": {
+          "1": "3 bars (full)",
+          "2": "2 bars",
+          "3": "1 bar",
+          "4": "empty",
+          "5": "exhausted",
+          "6": "error"
+        }
+      },
+      "areas": {
+        "_comment": "Area (model suffix) codes named in the firmware's area table 0x4668a6 (HIDDEN_FUNCTIONS.md section 5) with the market model the firmware shows for each code when region rules apply (state 1). Only EG has been flashed. Codes handled by the firmware but unnamed (0x10d, 0x114, 0x117-0x119, 0x120, 0x121) are refused.",
+        "tested": [
+          "0x102"
+        ],
+        "known": {
+          "0x100": {
+            "name": "JP",
+            "model": "GX80"
+          },
+          "0x001": {
+            "name": "P",
+            "model": "GX85"
+          },
+          "0x122": {
+            "name": "PP",
+            "model": "GX85"
+          },
+          "0x00c": {
+            "name": "PC",
+            "model": "GX80"
+          },
+          "0x103": {
+            "name": "PL",
+            "model": "GX80"
+          },
+          "0x102": {
+            "name": "EG",
+            "model": "GX80"
+          },
+          "0x109": {
+            "name": "EB",
+            "model": "GX80"
+          },
+          "0x10b": {
+            "name": "GN",
+            "model": "GX85"
+          },
+          "0x104": {
+            "name": "GD",
+            "model": "GX85"
+          },
+          "0x105": {
+            "name": "GC",
+            "model": "GX85"
+          },
+          "0x106": {
+            "name": "GT",
+            "model": "GX85"
+          },
+          "0x107": {
+            "name": "GK",
+            "model": "GX85"
+          },
+          "0x108": {
+            "name": "EF",
+            "model": "GX80"
+          },
+          "0x10a": {
+            "name": "EE",
+            "model": "GX80"
+          },
+          "0x10e": {
+            "name": "GJ",
+            "model": "GX80"
+          },
+          "0x10f": {
+            "name": "SG",
+            "model": "GX80"
+          },
+          "0x110": {
+            "name": "LB",
+            "model": "GX80"
+          },
+          "0x111": {
+            "name": "EC",
+            "model": "GX80"
+          },
+          "0x112": {
+            "name": "GH",
+            "model": "GX85"
+          },
+          "0x113": {
+            "name": "EP",
+            "model": "GX80"
+          },
+          "0x11b": {
+            "name": "GA",
+            "model": "GX80"
+          },
+          "0x11d": {
+            "name": "JP (GX7MK2)",
+            "model": "GX7MK2"
+          },
+          "0x015": {
+            "name": "OLY",
+            "model": "GX80"
+          },
+          "0x124": {
+            "name": "RE",
+            "model": "GX80"
+          }
+        }
+      },
+      "blocks": {
+        "_comment": "v1.3: SHA-256 of 1 KiB RAM blocks computed from decrypted_v13/program + the project changes. No RAM dump of a v1.3 camera exists: that these blocks are unchanged at run time is LIKELY (same addresses are stable on v1.2, owner dump), not observed.",
+        "key": {
+          "addr": "0x65b800",
+          "len": 1024,
+          "official": "2399a1544122e6b6a74559289e4213d6fe8ddd156de6ed8acf1320681eaed37d",
+          "custom": "272288e2d58f7ca681431cc1877ffa13fa0f36c7c4d4b430725e710e03f88832"
+        },
+        "hook": {
+          "addr": "0x1a7c00",
+          "len": 1024,
+          "official": "8ded7f7f22ce827c1f4681fe1f9a080cf987ec7e79220679e2a742f6b4dedfd9",
+          "loader": "88cff28c39a88acafdf9ddea4c70fd223c32f07cb6ab87516afdc160b15dcb03"
+        },
+        "ldr": {
+          "addr": "0x3f000",
+          "len": 256,
+          "official": "3d6876a0146de8576eb2395a858de1213d1b92c65b779df3a331cfd5a4584546",
+          "loader": "72102a18f1d54132b9b218706d31f7626afbbb013237b88bcb6b5f4822480258"
+        },
+        "version": {
+          "addr": "0xa0000",
+          "len": 1024,
+          "official": "d6f19dff991a55173e8690716ce69ef43e4f0632e57a063d1832c5ee0fd1357c"
+        }
+      },
+      "samples": {
+        "_comment": "same addresses as v1.2 (program code outside 0x3c400 and 0x40000..0x85000); hashes from decrypted_v13 (identical in the official and project v1.3 images)",
+        "0xa0400": "4e6d1184249ada359ffd832276e03c95b3cb8c4dd93df284151b4b0e3098537a",
+        "0xcf400": "64fd1f4f22fbce8db66411559097bfb8b2b5e29efb104e841a1b432992183615",
+        "0xfe400": "e3a9faa8963c3485865fa52e31ba189a439f0b6066e075504584c7d1318d4199",
+        "0x12d400": "f15ac38e113970284e99d019854abc9587c23ee3a0ff9ab8babb07d928e7ffeb",
+        "0x15c400": "bb85ed96b55bd93d7ec721a014e81cd1a54b30b009b5ad822bd45577e7276df1",
+        "0x18b400": "1687dc6fb78af3fe79c1fda67e94b28157a3f7ac88bd4fdc710c0a59c30505c3",
+        "0x1ba400": "4776d738333cf2c065ad061eddeb42c71a41fe556f8676030ad6be8abba2b7f3",
+        "0x1e9400": "b96229d6308b99cb79ca479803adb172bbfe43649ff0fd02c45e1c0d29dc7406",
+        "0x218400": "45f4f23ac3e8a93d2a4204d30d08f779544e4f6e5b60fc81f7fa49b972103110",
+        "0x247400": "dabe42ff929a5d06ebe9b2e0d332a0fc5e0dfd201b6d9f0c23127869ecca16a5",
+        "0x276400": "f80525792d496efcdbb6cf4845b693b0a62c92145293d276f9aa625a1f117760",
+        "0x2a5400": "fea77ff324f089d8e473e94dea319dc1e244e751b3b7ba3b92f77306924709f1",
+        "0x2d4400": "3ee2f8f8ead2a974373e4d35311c89cc754843afee9f514a5c81d55db213a7bf",
+        "0x303400": "16a2b538097fb1622da37fdb4b3e15028510b603d8e5d6fa69db3e85e0be459c",
+        "0x332400": "6070a4c0f05d6be375441b06527447234b73b131900f918897420192aced15bf",
+        "0x361400": "d9d910f97c3657e314d04db6410a2cef9ded46becc80414fd05f869975e51254",
+        "0x390400": "ded8f44090668cca9a98a962238c529e6e91bcbfa3a26146ce899c5bf9fc5de1",
+        "0x3bf400": "0989b47b975fcea3025aca30d48e0a2ed8e527cb2b3fef219b978ed4248eb8e0",
+        "0x3ee400": "e11c3a6da3f19dc6a6ab0f57f9d092c69103af23bc4d17470b483b1f7d0c4f68",
+        "0x41d400": "ddcb6035d8c6dbe808b2940a3113076f34d8d9fa8dbbe5558ab9777faf0ed03b",
+        "0x44c400": "c3d573ad04048b2b6758221f12b5a2132d75bc523bf6e07b4900260bb201ac5c",
+        "0x47b400": "67f169b4782585afd190a922464e5e54be7f8bd9a0194b3de248270947449deb",
+        "0x4ab400": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "0x4da400": "2030775d93a8da47a76526dfd48a2f335c3c283e36190a55fa3b3cf896f71b46"
+      },
+      "loader_status": {
+        "addr": "0x3f100",
+        "payload_addr": "0x800000"
+      },
+      "test_payload": {
+        "path": "loader/payload_a.bin",
+        "sha256": "d86ea6707a6f6312a5c403dae98de9c48206bfe7fe6cfc4d9baefbb564dec0f2",
+        "expect": {
+          "open_rc": 0,
+          "bytes_read": 24,
+          "ret": "0x1234",
+          "min_tries": 1,
+          "cell": "0x600dc0de"
+        }
+      },
+      "card_name": "GX80_V13.bin",
+      "header_bump": [
+        {
+          "offset": "0x1c",
+          "old": "0x30",
+          "new": "0x31"
+        },
+        {
+          "offset": "0x2bc",
+          "old": "0x30",
+          "new": "0x31"
+        }
+      ],
+      "packages": {
+        "key": {
+          "file": "dist/fw13/gx80_v13_key_v131_signed.bin",
+          "sha256": "f70282f0df50302c02946f2587d3c18814d74ebd7ecd1faed4b39b8e659640fa",
+          "size": 75681792,
+          "result_state": "keyed",
+          "recipe": [
+            {
+              "kind": "pubkey",
+              "component": "program",
+              "offset": "0x63b9d2"
+            }
+          ],
+          "history": "v1.3 equivalent of flash 2 (official 1.3 + project key). Never flashed on any camera."
+        },
+        "loader6": {
+          "file": "dist/fw13/gx80_v13_loader6_v131_signed.bin",
+          "sha256": "36c230b18d3bc8bddd4af203d5073a1f55606fe35cf27879797f535520df05a6",
+          "size": 75681792,
+          "result_state": "installed",
+          "recipe": [
+            {
+              "kind": "loader_json",
+              "path": "dist/fw13/loader_v6_v13.json",
+              "component": "program",
+              "link_base": "0x20000"
+            },
+            {
+              "kind": "pubkey",
+              "component": "program",
+              "offset": "0x63b9d2"
+            }
+          ],
+          "history": "v1.3 equivalent of the firmware installed on the owner's camera (official 1.3 + project key + SD loader v6 at the relocated hook). Never flashed on any camera."
+        },
+        "identical": {
+          "file": "dist/fw13/gx80_v13_identical_v131_signed.bin",
+          "sha256": "b42f79d939150c1bf4fdbca07bc8f3a898e7b92c2175fe56d1a300ebc675d21a",
+          "size": 75681792,
+          "result_state": "stock",
+          "recipe": [],
+          "history": "official 1.3 content signed with the project key (way back to stock). Never flashed."
+        }
+      },
+      "routes": {
+        "tested": {
+          "packages": [
+            "key",
+            "loader6"
+          ],
+          "note": "Same two steps as on the owner's v1.2 camera (key first, then loader), with the v1.3 packages. Default."
+        },
+        "direct": {
+          "packages": [
+            "loader6"
+          ],
+          "note": "One flash with the key applied in RAM. Never done."
+        }
+      },
+      "default_route": "tested",
+      "restore_package": "identical",
+      "ram_key": {
+        "tool": "builtin",
+        "key_addr": "0x65b9d2",
+        "block": "key"
+      },
+      "unrestricted": {
+        "init_state": 0,
+        "pal_latch": 0,
+        "_comment": "Read-only indicator of regional video restrictions: the owner's camera has initial-settings state 0 and PAL latch 0 (HIDDEN_FUNCTIONS.md sections 1 and 5: regional rules - PAL/NTSC, language list, model name - apply only in state 1). Removing the restrictions is a manual service-menu procedure documented by the owner in dist/REGION-UNLOCK.md; the installer never does it."
+      }
+    }
+  ]
+}

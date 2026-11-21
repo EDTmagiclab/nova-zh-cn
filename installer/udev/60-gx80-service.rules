@@ -1,0 +1,3 @@
+# Panasonic Lumix service USB interface (DMC-GX80 family), used by the GX80 first-time installer.
+# Lets the logged-in user open USB device 04da:2370 without root.
+SUBSYSTEM=="usb", ATTR{idVendor}=="04da", ATTR{idProduct}=="2370", MODE="0660", TAG+="uaccess"

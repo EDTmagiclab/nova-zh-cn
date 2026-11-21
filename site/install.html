@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" class="js-off">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install – NOVA</title>
+<meta name="description" content="How to prepare your Lumix GX80 once and copy NOVA to the SD card, step by step for Windows, macOS and Linux.">
+<meta property="og:title" content="Install – NOVA">
+<meta property="og:description" content="How to prepare your Lumix GX80 once and copy NOVA to the SD card, step by step for Windows, macOS and Linux.">
+<meta property="og:image" content="assets/social-preview.jpg">
+<meta name="theme-color" content="#0e0e11" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+<script defer src="assets/site.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="wrap">
+  <a class="brand" href="index.html" aria-label="NOVA home">
+    <picture><source srcset="assets/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="assets/logo-light.svg" alt="NOVA" width="94" height="30"></picture>
+  </a>
+  <nav class="nav" aria-label="Main"><a href="index.html">Home</a>
+<a href="features.html">Features</a>
+<a href="install.html" aria-current="page">Install</a>
+<a href="update.html">Update</a>
+<a href="faq.html">FAQ & help</a></nav>
+</div></header>
+<main id="main">
+
+<section><div class="wrap">
+  <h1>Install NOVA</h1>
+  <p class="sub">Two parts: prepare the camera <strong>once</strong> with a computer (about 30 minutes), then copy NOVA to the SD card. After that you never need the computer again.</p>
+  <div class="note warn"><strong>Read this first.</strong> The preparation updates the camera's firmware twice. If the camera loses power during an update it may never start again. Use a fully charged battery and do not touch anything while the progress bar runs. NOVA is unofficial and comes with no warranty.</div>
+
+  <h2>Part 1 – Prepare the camera (once)</h2>
+  <p>You need: the camera, its <strong>fully charged</strong> battery and USB cable, its SD card formatted in the camera with one photo taken, a computer with a card reader, and the NOVA installer folder <em>(coming soon)</em>.</p>
+  <div class="tabs">
+    <div role="tablist" aria-label="Your computer">
+      <button role="tab" id="t-win" aria-controls="p-win" data-os="win">Windows</button>
+      <button role="tab" id="t-mac" aria-controls="p-mac" data-os="mac">macOS</button>
+      <button role="tab" id="t-linux" aria-controls="p-linux" data-os="linux">Linux</button>
+    </div>
+    <div role="tabpanel" id="p-win" aria-labelledby="t-win" class="card">
+      <h3>Windows 10 / 11</h3>
+      <ol class="big">
+        <li>Install <strong>Python 3</strong> from <a href="https://www.python.org/downloads/">python.org</a>. Tick <strong>"Add python.exe to PATH"</strong>.</li>
+        <li>Install <a href="https://zadig.akeo.ie/">Zadig</a>. Connect the camera, choose <em>Options &gt; List All Devices</em>, select the device <strong>04DA 2370</strong>, choose <strong>WinUSB</strong> and click <em>Install Driver</em> (only for that device). <em>Not yet tested.</em></li>
+        <li>Double-click <code>install-windows.bat</code> in the installer folder. The first time it needs the internet for a minute.</li>
+      </ol>
+    </div>
+    <div role="tabpanel" id="p-mac" aria-labelledby="t-mac" class="card">
+      <h3>macOS</h3>
+      <ol class="big">
+        <li>Install <strong>Python 3</strong> from <a href="https://www.python.org/downloads/">python.org</a>.</li>
+        <li>Double-click <code>install-macos.command</code> in the installer folder. If macOS refuses, right-click it and choose <em>Open</em>. The first time it needs the internet for a minute. <em>Not yet tested on a Mac.</em></li>
+      </ol>
+    </div>
+    <div role="tabpanel" id="p-linux" aria-labelledby="t-linux" class="card">
+      <h3>Linux</h3>
+      <ol class="big">
+        <li>Double-click <code>install-linux.sh</code> and choose "Run in terminal" (or run <code>sh install-linux.sh</code>).</li>
+        <li>If Python or libusb is missing, it shows the one command to install it.</li>
+        <li>When it offers the <strong>USB permission rule</strong>, answer <code>y</code>.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h3 style="margin-top:28px">What happens next</h3>
+  <p>The installer shows <strong>"Step X of N"</strong> and tells you exactly what to do. You only handle the camera, the cable, the battery and the card, and you type <code>UPDATE</code> before each of the two firmware updates.</p>
+  <ol class="big">
+    <li><strong>Connect the camera</strong> – USB cable into the computer, mode dial on P, switch on. The installer shows model, region, firmware and battery.</li>
+    <li><strong>Calibration copy</strong> – the installer reads (never changes) the camera's factory calibration and keeps a copy. Keep it private.</li>
+    <li><strong>Update 1</strong> – the installer prepares the card; put it in the camera, press PLAYBACK, type <code>UPDATE</code>, choose Yes on the camera. Wait until the camera restarts by itself.</li>
+    <li><strong>Update 2</strong> – the same once more (no cable needed).</li>
+    <li><strong>Final check</strong> – the last line says <strong>DONE</strong>. The installer can then put NOVA on the card.</li>
+  </ol>
+  <p>Full details, the risks and how to undo it: <a href="https://github.com/frxncyyy/nova/blob/main/docs/installation-first-time.md">first-time installation guide</a>.</p>
+
+  <h2 style="margin-top:44px">Part 2 – Copy NOVA to the SD card</h2>
+  <ol class="big">
+    <li>Download <code>NOVA-&lt;version&gt;.zip</code> from the <a href="https://github.com/frxncyyy/nova/releases">releases page</a> <em>(coming soon)</em>.</li>
+    <li>Put the SD card in your computer and unpack <strong>everything</strong> to the <strong>top level of the card</strong> – next to the <code>DCIM</code> folder, not in a subfolder.</li>
+    <li>Eject the card, put it in the camera and switch on. A small chip says <em>"NOVA starting…"</em>, then <em>"✓ NOVA ready"</em>.</li>
+  </ol>
+<pre><code>DCIM\               your photos and videos
+GX80LDR.BIN         NOVA itself
+NOVALUTS.BIN        films and LUTs
+NOVALANG.BIN        translations
+THEME2UI.BIN        menu theme
+THEMEDCW.BIN        menu theme
+LUTS\               your own .cube LUTs (optional)
+NOVA.CFG            your settings (NOVA creates it)</code></pre>
+
+  <h2 style="margin-top:44px">Using NOVA</h2>
+  <table>
+    <tr><th>You want to…</th><th>Do this</th></tr>
+    <tr><td>open NOVA's menu</td><td><strong>hold MENU/SET</strong></td></tr>
+    <tr><td>open the S9-style menu</td><td>short MENU/SET press (when <em>Interface &gt; Menu style</em> is <em>Lumix S9</em>)</td></tr>
+    <tr><td>see the picture while adjusting</td><td><strong>DISP.</strong> inside the menu</td></tr>
+    <tr><td>start once without NOVA</td><td>hold <strong>DISP.</strong> while switching on</td></tr>
+    <tr><td>remove NOVA</td><td>take the card out, or delete <code>GX80LDR.BIN</code></td></tr>
+  </table>
+  <figure style="max-width:620px;margin:24px auto 0"><img class="shot" src="assets/screens/startup-starting.webp" width="720" height="480" loading="lazy" alt="Live view with the small NOVA starting chip"><figcaption>The start-up chip tells you when NOVA is ready.</figcaption></figure>
+</div></section>
+
+</main>
+<footer><div class="wrap">
+  <nav aria-label="Footer"><a href="https://github.com/frxncyyy/nova">Source code on GitHub</a><a href="https://github.com/frxncyyy/nova/blob/main/developer/DEVELOPERS.md">Developer docs</a><a href="https://github.com/frxncyyy/nova/releases">Releases</a><a href="faq.html">Help</a></nav>
+  <p><strong>Unofficial community project.</strong> NOVA is not made, endorsed or supported by Panasonic and is not affiliated with Panasonic in any way. "Panasonic" and "Lumix" are trademarks of Panasonic Holdings Corporation. NOVA comes with no warranty of any kind; you use it at your own risk.</p>
+  <p>Film names only identify the stock a look approximates; NOVA is not affiliated with Kodak, Fujifilm, CineStill or other trademark owners.</p>
+  <p>NOVA is free and not for sale (<a href="https://github.com/frxncyyy/nova/blob/main/LICENSE">MIT + Commons Clause</a>). Some features were studied from and ported after the Lumix G9 firmware: thanks to the <a href="https://github.com/flwrgirl/lumix-g9-firmware">lumix-g9-firmware</a> project.</p>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 160" width="500" height="160" role="img" aria-label="NOVA">
+  <title>NOVA</title>
+  <defs>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFC94A" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#FFC94A" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <g fill="#16161A" fill-rule="evenodd">
+    <path d="M20,140 V20 H38 L92,112.6 V20 H108 V140 H90 L36,47.4 V140 Z"/>
+    <path d="M264,20 H281 L316,116 L351,20 H368 L325,140 H307 Z"/>
+    <path d="M376,140 L419,20 H437 L480,140 H463 L452.25,110 H403.75 L393,140 Z M428,42.3 L446.5,94 H409.5 Z"/>
+  </g>
+  <circle cx="188" cy="80" r="40" fill="url(#glow)"/>
+  <circle cx="188" cy="80" r="52" fill="none" stroke="#FEB518" stroke-width="16"/>
+  <path fill="#FEB518" d="M188,50 L194.5,73.5 L218,80 L194.5,86.5 L188,110 L181.5,86.5 L158,80 L181.5,73.5 Z"/>
+  <path fill="#FEB518" opacity="0.8" d="M188,69 L196,72 L199,80 L196,88 L188,91 L180,88 L177,80 L180,72 Z" transform="rotate(22.5 188 80)"/>
+</svg>

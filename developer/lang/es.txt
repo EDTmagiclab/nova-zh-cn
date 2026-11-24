@@ -189,8 +189,8 @@ Standard
 High
 = Alto
 
-Lumix (G9)
-= Lumix (G9)
+Lumix
+= Lumix
 
 Rough
 = Rugoso
@@ -231,20 +231,17 @@ Grain and texture
 Grain (photos)
 = Grano (fotos)
 
-JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain stage; type Lumix replaces its output by the G9 grain. Try single shots first: long bursts may drop it; Exif may say Rough Monochrome
-= Solo fotos JPEG (RAW intactos), mediante la etapa de grano de Monocromático rugoso de la cámara; el tipo Lumix sustituye su salida por el grano de la G9. Prueba primero con tomas sueltas: las ráfagas largas pueden perderlo; el Exif puede indicar Monocromático rugoso
+JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain stage; type Lumix replaces its output by NOVA's Lumix grain. Try single shots first: long bursts may drop it; Exif may say Rough Monochrome
+= Solo fotos JPEG (RAW intactos), mediante la etapa de grano de Monocromático rugoso de la cámara; el tipo Lumix sustituye su salida por el grano Lumix de NOVA. Prueba primero con tomas sueltas: las ráfagas largas pueden perderlo; el Exif puede indicar Monocromático rugoso
 
 Grain type
 = Tipo de grano
 
-Lumix (G9): Panasonic's G9 Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera
-= Lumix (G9): el efecto de grano de la G9 de Panasonic calculado por NOVA (grano fino en tonos medios, solo luminancia), añade ~0,7-1,1 s por JPEG (estimación). Las ráfagas y las tomas a menos de 1,5 s reciben grano rugoso. Aún no probado en la cámara
+Lumix: Panasonic's Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera
+= Lumix: el efecto de grano de Panasonic calculado por NOVA (grano fino en tonos medios, solo luminancia), añade ~0,7-1,1 s por JPEG (estimación). Las ráfagas y las tomas a menos de 1,5 s reciben grano rugoso. Aún no probado en la cámara
 
 Texture (video / live)
 = Textura (vídeo / directo)
-
-Not film grain: less noise reduction, more detail, so the sensor's own noise shows (stronger at high ISO)
-= No es grano de película: menos reducción de ruido, más detalle, para que se vea el ruido propio del sensor (más fuerte con ISO alto)
 
 Options
 = Opciones
@@ -252,8 +249,8 @@ Options
 L.Monochrome D in Photo Style
 = L.Monocromo D en Fotoestilo
 
-The camera's L.Monochrome gets Panasonic's L.Monochrome D curve (G9); its name stays L.Monochrome
-= El L.Monocromo de la cámara recibe la curva L.Monocromo D de Panasonic (G9); su nombre sigue siendo L.Monocromo
+The camera's L.Monochrome gets Panasonic's L.Monochrome D curve; its name stays L.Monochrome
+= El L.Monocromo de la cámara recibe la curva L.Monocromo D de Panasonic; su nombre sigue siendo L.Monocromo
 
 Look colour
 = Color del look
@@ -297,14 +294,12 @@ Patches the limit check in RAM; reverts at power cycle
 Hidden quality
 = Calidad oculta
 
-Hidden encoder modes (MP4). Set back to Camera menu before power-off
-= Modos de codificación ocultos (MP4). Vuelve a Menú de la cámara antes de apagar
+Hidden encoder modes (MP4). Records fine; clips play on a computer, not in the camera. Set back to Camera menu before power-off
+= Modos de codificación ocultos (MP4). Graba bien; los clips se reproducen en el ordenador, no en la cámara. Vuelve a Menú de la cámara antes de apagar
 
-4K bitrate
-= Tasa de bits 4K
+4K bitrate (experimental)
+= Tasa de bits 4K (experimental)
 
-4K modes incl. 4K 24p and open gate: encoder target and rate control raised; needs a V60+ card
-= Modos 4K, incluidos 4K 24p y open gate: objetivo del codificador y control de tasa elevados; requiere una tarjeta V60 o superior
 
 Open gate
 = Open gate
@@ -524,9 +519,6 @@ Every NOVA setting back to its default and switched off; deletes NOVA.CFG
 
 USB webcam
 = Webcam USB
-
-640x480 MJPEG over USB: plain live view, then run live/gx80cam.py on the PC. SET starts / stops
-= MJPEG 640x480 por USB: imagen en directo simple, luego ejecuta live/gx80cam.py en el PC. SET inicia / detiene
 
 Runs from the SD card, in RAM only. Battery out = gone.
 = Funciona desde la tarjeta SD, solo en RAM. Sin batería = desaparece.
@@ -801,8 +793,8 @@ Offset for spot metering
 Exposure offset adjust
 = Ajuste de compensación de exposición
 
-Per metering mode, like the G9
-= Por modo de medición, como en la G9
+Per metering mode, like newer Lumix cameras
+= Por modo de medición, como en las Lumix más recientes
 
 Monitor in red
 = Monitor en rojo
@@ -906,8 +898,8 @@ Assignments are kept in NOVA.CFG; nothing is written to camera settings
 Apply at start-up
 = Aplicar al iniciar
 
-Off (default): G9 functions are installed only when you change one of their rows. On: at every start
-= Off (predeterminado): las funciones G9 solo se instalan cuando cambias una de sus filas. On: en cada inicio
+Off (default): the functions of this page are installed only when you change one of their rows. On: at every start
+= Off (predeterminado): las funciones de esta página solo se instalan cuando cambias una de sus filas. On: en cada inicio
 
 Lock cursor keys
 = Bloquear teclas de cursor
@@ -981,8 +973,8 @@ Overwrites the file with an invalid header
 Last result
 = Último resultado
 
-Result of the last G9 action
-= Resultado de la última acción G9
+Result of the last action
+= Resultado de la última acción
 
 Camera settings
 = Ajustes de la cámara
@@ -996,8 +988,8 @@ Fn: not possible in this mode
 Fn: refused
 = Fn: rechazado
 
-Auto ISO (G9)
-= ISO automático (G9)
+Auto ISO
+= ISO automático
 
 Min. shutter speed
 = Velocidad de obturación mín.
@@ -1614,9 +1606,6 @@ Hidden quality: switch 4K 24p off first
 Quality override needs Rec Format = MP4
 = La calidad oculta requiere Formato de grabación MP4
 
-Quality override set: re-enter movie mode to apply
-= Calidad oculta fijada: vuelve a entrar en el modo de vídeo para aplicarla
-
 Camera quality restored
 = Calidad de la cámara restaurada
 
@@ -1665,9 +1654,6 @@ USB webcam: only in plain live view, not recording
 USB webcam: configuration refused
 = Webcam USB: configuración rechazada
 
-USB webcam running: start live/gx80cam.py on the PC
-= Webcam USB activa: ejecuta live/gx80cam.py en el PC
-
 Running  
 = En marcha  
 
@@ -1697,9 +1683,6 @@ Camera theme on: open a camera menu to see it
 
 Camera theme off
 = Tema de la cámara off
-
-Could not add Cinelike to the camera menu
-= No se pudo añadir Cinelike al menú de la cámara
 
 Cinelike D / V added to Photo Style (names not available)
 = Cinelike D / V añadidos a Fotoestilo (nombres no disponibles)
@@ -1812,3 +1795,52 @@ My LUTs
 Auto (camera)
 = Auto (cámara)
 
+# rc1: webcam HUD row, webcam status, hidden quality messages
+
+Streams the camera picture over USB to the GX80 Webcam app on the PC
+= Envía la imagen de la cámara por USB a la app GX80 Webcam del PC
+
+Webcam: camera HUD (experimental)
+= Webcam: HUD de la cámara (experimental)
+
+Adds the camera's HDMI on-screen info to the webcam picture. Experimental: may stop the stream after some seconds. Without HUD is the stable mode
+= Añade la información en pantalla HDMI de la cámara a la imagen de la webcam. Experimental: puede detener la transmisión tras unos segundos. Sin HUD es el modo estable
+
+Hidden quality: camera quality checks not as expected, not applied
+= Calidad oculta: comprobaciones de calidad de la cámara inesperadas, no aplicada
+
+Hidden quality selected (camera setter)
+= Calidad oculta seleccionada (ajuste de la cámara)
+
+Hidden quality: camera UI task not reachable
+= Calidad oculta: tarea de interfaz de la cámara no accesible
+
+USB webcam on
+= Webcam USB activada
+
+Photo Styles
+= Fotoestilos
+
+Not film grain: less noise reduction, more detail, so the sensor's own noise shows (stronger at high ISO). Subtle on the LCD: judge it on the file
+= No es grano de película: menos reducción de ruido, más detalle, para que se vea el ruido propio del sensor (más fuerte con ISO alto). Sutil en la pantalla: júzgalo en el archivo
+
+4K modes incl. 4K 24p and open gate: encoder target raised; needs a V60+ card. Experimental: may stop or block recording (then set Camera, or pull the battery). Camera at every start
+= Modos 4K, incl. 4K 24p y open gate: objetivo del codificador aumentado; necesita una tarjeta V60+. Experimental: puede detener o bloquear la grabación (entonces elige Cámara o quita la batería). Cámara en cada inicio
+
+Film WB
+= WB de película
+
+Apply each film's characteristic white balance shift (warmth / tint) before the LUT so Auto WB does not cancel it
+= Aplica el balance de blancos propio de cada película (calidez / tinte) antes de la LUT para que el WB automático no lo anule
+
+WB warmth
+= Calidez WB
+
+Amber (+) or blue (-) white balance shift before the film LUT. Peek (DISP.) to tune live
+= Desplazamiento ámbar (+) o azul (-) antes de la LUT de película. Pulsa DISP. para ajustar en vivo
+
+WB tint
+= Tinte WB
+
+Green (+) or magenta (-) white balance shift before the film LUT
+= Desplazamiento verde (+) o magenta (-) antes de la LUT de película

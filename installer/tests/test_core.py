@@ -41,9 +41,12 @@ class TestTargetData(unittest.TestCase):
                 pkgmod.bump_header(prof, data)
 
     def test_recipe_v12_matches_flashed_report(self):
+        if not (REPO / "candidates/gx80_v12_loader6_v121_report.json").exists():
+            self.skipTest("research artefact not in this checkout: candidates/gx80_v12_loader6_v121_report.json")
         rep = json.loads((REPO / "candidates/gx80_v12_loader6_v121_report.json").read_text())
         want = sorted((hex(int(o, 16)), v) for o, v in rep["patches"]["program"])
-        got = sorted((hex(int(x.split(':')[1], 16)), x.split(':')[2]) for x in pkgmod.recipe_patches(T, P12, "loader6"))
+        got = sorted((hex(off), b.hex()) for comp, items in pkgmod.recipe_patches(T, P12, "loader6").items()
+                     for off, b in items)
         self.assertEqual(got, want)
 
     def test_v13_key_offset_and_descriptor_data(self):
@@ -84,6 +87,8 @@ class TestV13LoaderStub(unittest.TestCase):
         self.assertEqual(set(p[0x3cac8 - 0x20000:0x40000 - 0x20000]), {0xff})     # same padding as v1.2
 
     def test_package_diff_is_exactly_the_intended_bytes(self):
+        if not (REPO / "dist/fw13/diff_loader6_vs_official.json").exists():
+            self.skipTest("research artefact not in this checkout: dist/fw13/diff_loader6_vs_official.json")
         rep = json.loads((REPO / "dist/fw13/diff_loader6_vs_official.json").read_text())
         changed = {k: v["diff_runs"] for k, v in rep["components"].items() if not v["identical"]}
         self.assertEqual(changed, {"program": [["0x1f000", "0x1f07b", 124], ["0x1f100", "0x1f11f", 32],
@@ -93,6 +98,8 @@ class TestV13LoaderStub(unittest.TestCase):
                                                        ["0x41c", "0x43b", 32]])
 
     def test_analysis_found_no_problem(self):
+        if not (REPO / "dist/fw13/analysis_v13.json").exists():
+            self.skipTest("research artefact not in this checkout: dist/fw13/analysis_v13.json")
         a = json.loads((REPO / "dist/fw13/analysis_v13.json").read_text())
         self.assertEqual(a["problems"], [])
         self.assertTrue(all(r["unmapped"] == 0 and r["genuine_changes"] == 0 for r in a["update_path"]))

@@ -1,6 +1,6 @@
 # Languages
 
-[Home](../README.md) · [Using NOVA](using-nova.md) · [Features](features.md) · **Languages** · [Troubleshooting](troubleshooting.md)
+[Home](../README.md) · [First-time installation](installation-first-time.md) · [Using NOVA](using-nova.md) · [Features](features.md) · [Webcam](webcam.md) · **Languages** · [Troubleshooting](troubleshooting.md)
 
 NOVA speaks English out of the box. Other languages come from the file **`NOVALANG.BIN`** on the card (it is part of
 every release). Choose the language in **Interface > Language**; **Auto** follows the language set in the camera.

@@ -1,0 +1,36 @@
+NOVA Webcam: third-party components
+===================================
+
+NOVA Webcam's own code is under the GNU General Public License, version 2 (LICENSE.txt). This package also carries the components
+below, each under its own licence. This list is for information; it is not legal advice.
+
+NOT INCLUDED
+  OBS Studio, v4l2loopback and Zadig are separate programs that you install yourself.
+  "Panasonic" and "Lumix" are trademarks of Panasonic Holdings Corporation. This project is not affiliated with
+  Panasonic.
+
+PYTHON RUNTIME (engine/python)
+  CPython 3.12 as built by python-build-standalone, https://github.com/astral-sh/python-build-standalone
+  Licence: Python Software Foundation License. The text is in the runtime itself:
+  engine/python/lib/python3.12/LICENSE.txt (Windows: engine/python/Lib/LICENSE.txt).
+  The runtime also contains other open-source libraries (such as zlib, OpenSSL, SQLite, libffi, xz).
+
+PYTHON PACKAGES (engine/python/.../site-packages; each carries its licence files in its *.dist-info folder)
+  pyvirtualcam . GPL-2.0 (Windows and macOS packages only)        https://github.com/letmaik/pyvirtualcam
+  NumPy ........ BSD-3-Clause and others (see its LICENSE.txt)   https://numpy.org
+  Pillow ....... MIT-CMU (HPND)                                    https://python-pillow.org
+  simplejpeg ... MIT (bundles libjpeg-turbo: BSD-3-Clause, IJG)    https://github.com/jamesbowman/simplejpeg
+
+LIBUSB (engine/libusb)
+  libusb 1.0, copyright the libusb contributors. Licence: GNU Lesser General Public License, version 2.1 or later.
+  Project: https://libusb.info/   Source code: https://github.com/libusb/libusb
+  Licence text: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
+  The library is a separate file, taken unmodified from the libusb-package 1.0.26.4 wheel (Apache License 2.0,
+  see engine/libusb/LICENSE-libusb-package.txt), and is loaded dynamically. You may replace it with another build
+  of libusb 1.0: replace the file in engine/libusb, or set the environment variable GX80_LIBUSB to its path.
+
+THE APP (this folder)
+  .NET 8 runtime ........ Microsoft and the .NET Foundation, MIT        https://github.com/dotnet/runtime
+  Avalonia 11 ........... AvaloniaUI OU and contributors, MIT           https://github.com/AvaloniaUI/Avalonia
+  SkiaSharp, HarfBuzzSharp  Microsoft and contributors, MIT (they carry Skia, BSD 3-Clause, and HarfBuzz)
+  Inter font ............ Rasmus Andersson, SIL Open Font License 1.1   https://rsms.me/inter/

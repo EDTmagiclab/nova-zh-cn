@@ -1,5 +1,5 @@
-# Installed by install-windows.bat and install-macos.command into the private .venv, with
-#   pip install --require-hashes --only-binary=:all: -r requirements-launcher.txt
+# Hash pins of the libusb-package wheels the app build takes libusb from (build_installers.py checks the wheels against them):
+#   pip install --require-hashes --only-binary=:all: -r libusb-pins.txt
 # Only purpose: libusb-1.0 for Windows/macOS (the installer itself uses only the Python standard library).
 # Hashes from pypi.org (JSON API), checked 2026-11-21.
 libusb-package==1.0.26.4 \

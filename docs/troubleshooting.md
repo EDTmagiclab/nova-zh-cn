@@ -1,10 +1,10 @@
 # Troubleshooting
 
-[Home](../README.md) · [First-time installation](installation-first-time.md) · [Using NOVA](using-nova.md) · [Features](features.md) · **Troubleshooting**
+[Home](../README.md) · [First-time installation](installation-first-time.md) · [Using NOVA](using-nova.md) · [Features](features.md) · [Webcam](webcam.md) · **Troubleshooting**
 
 ## NOVA does not appear when I switch on
 
-- Is `GX80LDR.BIN` at the **top level** of the card, next to `DCIM` – not inside a folder like `NOVA-0.9.0\`?
+- Is `GX80LDR.BIN` at the **top level** of the card, next to `DCIM` – not inside a folder like `NOVA-1.0.0\`?
 - Is the name exactly `GX80LDR.BIN`? Some computers hide extensions, so it may really be `GX80LDR.BIN.bin`.
 - Were you holding **DISP.** while switching on? That skips NOVA for one start.
 - Is *Interface > Start-up indicator* set to *Off*? Then NOVA starts silently – hold MENU/SET to check.
@@ -56,11 +56,69 @@ Point it at the card's top folder (`E:\`, `/Volumes/LUMIX`, …). On a brand-new
 
 ## I want my camera back exactly as before
 
-Take the card out, or delete `GX80LDR.BIN`. That is all NOVA needs. Going back to Panasonic's original firmware (the
-first-time preparation) is described, but **not yet tested**, in
-[installation-first-time.md](installation-first-time.md#undoing-it).
+To switch NOVA off for now, take the card out or delete `GX80LDR.BIN`. To put Panasonic's firmware back for good, open
+the installer and choose **Remove NOVA**: see [Removing NOVA](installation-first-time.md#removing-nova).
+
+## The installer or NOVA Webcam cannot find my camera
+
+- On a stock (non-region-unlocked) camera, Panasonic hides the `04da:2370` USB interface on normal starts. You must
+  either:
+  - start the camera in **temporary service mode**: switch it **off**, turn the mode dial to **P**, hold **PLAYBACK +
+    AF/AE LOCK + RIGHT arrow**, and switch it **on** while holding them; **or**
+  - do the one-time **[region unlock](region-unlock.md)** *(strongly recommended)* so `04da:2370` is always available
+    on normal starts – this avoids repeating the button combo during installation, troubleshooting, and **NOVA Webcam**
+    sessions.
+- Plug the USB cable **straight into the computer** (not a hub) with the mode dial on **P** (or any shooting mode for
+  NOVA Webcam).
+- **Windows:** the camera needs the **WinUSB** driver once: install [Zadig](https://zadig.akeo.ie/), pick the device
+  **04DA 2370** (*Options > List All Devices*) and install **WinUSB** for it.
+- **Linux:** press **Allow** when the installer asks for USB access (it installs one small udev rule). If you pressed
+  *Not now*, start the installer again.
+- **macOS:** nothing to install. If the camera stops answering, unplug the cable and plug it in again.
+- If it said **"The camera stopped answering"**, unplug the USB cable, plug it in again and press *Try again*. Taking
+  the cable out while the installer was only reading is harmless.
+
+## The installer cannot find my SD card
+
+- The card must be in the **computer** (card reader), not in the camera, at the steps that say so.
+- It must have been **formatted in the camera** with one photo taken (the installer needs the `DCIM` folder).
+- The installer lists only cards: volumes with a `DCIM` folder that are not ordinary disks (NTFS, ext4 and similar are
+  never offered). Press **Refresh the list** after inserting the card.
+- **Linux:** if your desktop does not mount cards by itself, the installer mounts it for you. If it still does not
+  show, mount the card by hand once and press *Refresh the list*.
+
+## The installer says it needs Panasonic's firmware file
+
+It builds the update files from Panasonic's own firmware, which I cannot distribute directly. Download the file for
+your version from [Panasonic's support page](http://panasonic.jp/support/global/cs/dsc/) (`GX80_V12.bin` for 1.2,
+`GX80_V13.bin` for 1.3; the 1.3 download is a `.zip` that works as it is), save it in **Downloads** and press
+*Choose the file…* (or drop it on the window). The installer checks that it is exactly Panasonic's file; a different
+or damaged file is refused.
+
+## The installer stopped at "SD loader test"
+
+After the second update the installer checks that the camera runs a test file from the SD card. If that check fails,
+the firmware is installed, but the card did not have the file in a state the camera could read (this was seen once,
+when a card was taken out of the computer without being ejected). The installer now repairs it by itself: it writes
+the file again, checks the card after unmounting and mounting it, ejects it and asks for one more restart. If you see
+this and it does not repair, send the log.
+
+## I closed the installer in the middle
+
+Start it again. It looks at the camera first and continues from where the camera really is. If the firmware is
+already installed it only finishes the card.
+
+## macOS says the app cannot be opened
+
+The app is not signed by Apple. Double-click **`Fix-macOS.command`** next to it once (it removes the download
+quarantine and signs the app on your Mac), or right-click the app and choose *Open*.
+
+## My photos have a strong green, blue or orange cast
+
+Check the camera's **white balance**. A preset such as *Incandescent* left on from an earlier shot makes everything
+under daylight or office lights look blue-green, and film looks cannot hide it. Set it to *Auto* and shoot again.
 
 ## Still stuck?
 
-Open an issue on the project page with your camera model, firmware version, NOVA version and what you see.
-<!-- TODO(owner): link to the issue tracker / community channel -->
+Open an issue on [GitHub Issues](https://github.com/frxncyyy/nova/issues) with your camera model, firmware version,
+NOVA version and what you see.

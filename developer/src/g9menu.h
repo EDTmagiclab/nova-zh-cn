@@ -35,7 +35,7 @@ const char *g9p_inf_night(item *it); const char *g9p_inf_fn(item *it);
 
 /* rows spliced into pages.c (one line per page) */
 #define G9P_EXPO_ITEMS \
- {"Auto ISO (G9)", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0}, \
+ {"Auto ISO", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0}, \
  {"Min. shutter speed", IT_CHOICE, FL_EXP, IC_SHUTTER_SPEED, &cfg.g9_minss, G9P_MINSS, G9P_N_MINSS, 0,0,0,0, g9p_ae_changed, 0, "P / A photo with Auto ISO: slowest shutter before ISO goes up (AUTO = camera: 1/60, 1/f above 60 mm). Camera ISO Limit Set must be OFF", 0}, \
  {"ISO Auto min. (photo)", IT_CHOICE, FL_EXP, IC_ISO, &cfg.g9_isolo, G9P_ISOLO, G9P_N_ISOLO, 0,0,0,0, g9p_ae_changed, 0, "ISO Auto lower limit: lowest ISO Auto ISO uses for photos (camera: 200; 100/125/160 = extended low ISO)", 0}, \
  {"ISO Auto max. (photo)", IT_CHOICE, FL_EXP, IC_ISO, &cfg.g9_isohi, G9P_ISOHI, G9P_N_ISOHI, 0,0,0,0, g9p_ae_changed, 0, "ISO Auto upper limit: highest ISO for photos (camera: 3200). Camera ISO Limit Set must be OFF, or it overrides this", 0}, \

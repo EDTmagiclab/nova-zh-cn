@@ -63,6 +63,11 @@ def main():
         packs = bytearray(); chars = set(''.join(tr.values())) - {'\n'}; extra = {}
         for name, kind, f, sz in fonts:
             need = sorted(c for c in chars if ord(c) >= 0x100 and c not in res[name])
+            if name == 'F_MDB': need = []   # rc1: semi-bold 20 px falls back to the F_MD pack (i18n.c): -7 KB for ru, which
+                                            # no longer fit the release payload's free RAM (arena 57 KB below the journal)
+            if name == 'F_XL': need = []    # b25: the 50 px font only draws film names, "Loaded" and value numbers (never a translated
+                                            # string); its Cyrillic pack was 15 KB of the 74 KB Russian block, which no longer fit the
+                                            # free RAM. NOVA falls back to the F_LG pack for a non-Latin letter in F_XL (i18n.c).
             gl = bytearray(); blob = bytearray(); cps = []
             for c in need:
                 if kind == 'barlow': cov, bx, by, w, h, adv = fontlib.barlow_glyph(f, sz, c)
@@ -79,4 +84,14 @@ def main():
     for code, name, blk in blocks:
         d += code.encode().ljust(4, b'\0') + struct.pack('<II', off + len(data), len(blk)) + name.encode()[:31].ljust(32, b'\0'); data += pad4(blk)
     open(out, 'wb').write(hdr + bytes(d) + bytes(data)); print('%s: %d languages, %d bytes' % (out, len(blocks), len(hdr) + len(d) + len(data)))
+    # rc1: every block must fit the free RAM of the SD-boot payloads (i18n.c arena: 64-aligned _end .. 0x90a800, the journal)
+    big = max(len(b) for _, _, b in blocks) if blocks else 0
+    for sym in ('out/nova_payload.sym', 'out/v13/nova_payload.sym'):
+        sp = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), sym)
+        if not os.path.exists(sp): continue
+        end = [int(l.split()[0], 16) for l in open(sp) if l.rstrip().endswith(' _end')]
+        if not end: continue
+        arena = 0x90a800 - ((end[0] + 63) & ~63)
+        worst = max(blocks, key=lambda b: len(b[2]))
+        print('%s: arena %d B, largest block %s %d B: %s' % (sym, arena, worst[0], big, 'fits (%d B spare)' % (arena - big) if big <= arena else 'DOES NOT FIT'))
 if __name__ == '__main__': main()

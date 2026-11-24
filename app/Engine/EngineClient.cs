@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace Gx80Installer.Engine;
+
+/// <summary>One message from the installer engine (see gx80inst/engine.py for the protocol).</summary>
+public sealed record EngineMessage(string Type, JsonElement Json)
+{
+    public string Str(string name, string def = "") =>
+        Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? def : def;
+    public int Int(string name, int def = 0) =>
+        Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : def;
+    public long Long(string name, long def = 0) =>
+        Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : def;
+    public bool Bool(string name, bool def = false) =>
+        Json.TryGetProperty(name, out var v) && (v.ValueKind == JsonValueKind.True || v.ValueKind == JsonValueKind.False)
+            ? v.GetBoolean() : def;
+    public List<string> Lines(string name)
+    {
+        var r = new List<string>();
+        if (Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array)
+            foreach (var x in v.EnumerateArray()) r.Add(x.GetString() ?? "");
+        return r;
+    }
+}
+
+/// <summary>Starts the installer engine (a hidden helper program) and talks to it in JSON lines.</summary>
+public sealed class EngineClient : IDisposable
+{
+    private Process? _proc;
+    private readonly object _writeLock = new();
+    public event Action<EngineMessage>? Message;
+    public event Action<int, string>? Exited;      // exit code, last stderr text
+    public bool Running => _proc is { HasExited: false };
+
+    /// <summary>How the engine is started. Order: GX80_ENGINE_CMD (development), the bundled engine next to the
+    /// app, then the development tree (python + the installer folder).</summary>
+    public static (string file, List<string> args, string workDir) Locate(bool demo, string? nova, string? mode)
+    {
+        var extra = new List<string> { "engine" };
+        if (demo) extra.Add("--demo");
+        if (!string.IsNullOrEmpty(mode)) { extra.Add("--mode"); extra.Add(mode!); }
+        if (!string.IsNullOrEmpty(nova)) { extra.Add("--nova"); extra.Add(nova!); }
+
+        var env = Environment.GetEnvironmentVariable("GX80_ENGINE_CMD");
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            var parts = env.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var wd = Environment.GetEnvironmentVariable("GX80_ENGINE_DIR") ?? Directory.GetCurrentDirectory();
+            var a = new List<string>(parts[1..]); a.AddRange(extra);
+            return (parts[0], a, wd);
+        }
+
+        // installed app: <app>/engine/{python, gx80inst, data, project, libusb}. On macOS the app is
+        // NOVA Installer.app/Contents/MacOS/..., and the engine sits in Contents/Resources/engine.
+        var baseDir = AppContext.BaseDirectory;
+        var pyRel = OperatingSystem.IsWindows() ? Path.Combine("python", "python.exe") : Path.Combine("python", "bin", "python3");
+        foreach (var engineDir in new[] { Path.Combine(baseDir, "engine"),
+                                           Path.GetFullPath(Path.Combine(baseDir, "..", "Resources", "engine")) })
+        {
+            var py = Path.Combine(engineDir, pyRel);
+            if (File.Exists(py) && Directory.Exists(Path.Combine(engineDir, "gx80inst")))
+            {
+                var a = new List<string> { "-W", "ignore", "-m", "gx80inst" };
+                a.AddRange(extra);
+                return (py, a, engineDir);
+            }
+        }
+
+        // development tree: ...\installer\gx80inst\__main__.py somewhere above the app
+        for (var d = new DirectoryInfo(baseDir); d != null; d = d.Parent)
+        {
+            var inst = Path.Combine(d.FullName, "installer");
+            if (File.Exists(Path.Combine(inst, "gx80inst", "__main__.py")))
+            {
+                var py = FindPython(Path.Combine(d.FullName, ".."));
+                var a = new List<string> { "-W", "ignore", "-m", "gx80inst" };
+                a.AddRange(extra);
+                return (py, a, inst);
+            }
+        }
+        throw new FileNotFoundException("The installer engine was not found next to the application.");
+    }
+
+    private static string FindPython(string repoRoot)
+    {
+        var venv = Path.GetFullPath(Path.Combine(repoRoot, ".venv", OperatingSystem.IsWindows() ? "Scripts" : "bin",
+                                                 OperatingSystem.IsWindows() ? "python.exe" : "python"));
+        if (File.Exists(venv)) return venv;
+        return OperatingSystem.IsWindows() ? "python" : "python3";
+    }
+
+    /// <summary>The user's own folder for this app's files.</summary>
+    public static string DataDir()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (OperatingSystem.IsWindows())
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NOVA Installer");
+        if (OperatingSystem.IsMacOS())
+            return Path.Combine(home, "Library", "Application Support", "NOVA Installer");
+        var xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+        return Path.Combine(string.IsNullOrEmpty(xdg) ? Path.Combine(home, ".local", "share") : xdg, "nova-installer");
+    }
+
+    public void Start(bool demo, string? nova = null, string? mode = null)
+    {
+        var (file, args, wd) = Locate(demo, nova, mode);
+        var psi = new ProcessStartInfo(file)
+        {
+            WorkingDirectory = wd,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["PYTHONUNBUFFERED"] = "1";
+        psi.Environment["PYTHONUTF8"] = "1";
+        psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+        psi.Environment["PYTHONNOUSERSITE"] = "1";
+        if (Environment.GetEnvironmentVariable("GX80_DATADIR") == null)
+        {
+            // an installed app writes only to the user's own folder (logs, calibration copy, built packages)
+            if (File.Exists(Path.Combine(wd, "gx80inst", "__main__.py")) && Directory.Exists(Path.Combine(wd, "project")))
+                psi.Environment["GX80_DATADIR"] = DataDir();
+        }
+        _proc = Process.Start(psi) ?? throw new InvalidOperationException("The engine could not be started.");
+        var stderr = new StringBuilder();
+        _proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (stderr) { stderr.AppendLine(e.Data); if (stderr.Length > 4000) stderr.Remove(0, stderr.Length - 4000); } };
+        _proc.BeginErrorReadLine();
+        var proc = _proc;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string? line;
+                while ((line = await proc.StandardOutput.ReadLineAsync()) != null)
+                {
+                    if (line.Length == 0) continue;
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(line);
+                        var root = doc.RootElement.Clone();
+                        Message?.Invoke(new EngineMessage(root.GetProperty("t").GetString() ?? "", root));
+                    }
+                    catch (JsonException) { /* not protocol: ignore */ }
+                }
+            }
+            catch (Exception) { /* pipe closed */ }
+            await Task.Run(() => proc.WaitForExit());
+            string err; lock (stderr) err = stderr.ToString();
+            Exited?.Invoke(proc.ExitCode, err);
+        });
+    }
+
+    private void Send(object o)
+    {
+        if (_proc is not { HasExited: false }) return;
+        var line = JsonSerializer.Serialize(o);
+        lock (_writeLock)
+        {
+            try { _proc.StandardInput.WriteLine(line); _proc.StandardInput.Flush(); } catch (IOException) { }
+        }
+    }
+
+    public void Reply(string id, object? value) => Send(new Dictionary<string, object?> { ["t"] = "reply", ["id"] = id, ["value"] = value });
+    public void Cancel() => Send(new Dictionary<string, object?> { ["t"] = "cancel" });
+
+    public void Dispose()
+    {
+        try { if (_proc is { HasExited: false }) _proc.StandardInput.Close(); } catch { }
+    }
+}

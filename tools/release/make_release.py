@@ -12,7 +12,10 @@ NOVA build.  The result is  <out>/NOVA-<version>.zip  plus  <out>/NOVA-<version>
 Archive layout = card layout.  Every entry sits exactly where it must sit on the SD card
 root, so a user can simply unpack the archive onto the card:
 
-  GX80LDR.BIN          NOVA payload (built as GX80LDR_nova.BIN, renamed here)
+  GX80LDR.BIN          card dispatcher (card layout: CARD=1 build, with NOVA12.BIN + NOVA13.BIN),
+                       or the NOVA payload (legacy: built as GX80LDR_nova.BIN, renamed here)
+  NOVA12.BIN           NOVA for firmware 1.2 (card layout)
+  NOVA13.BIN           NOVA for firmware 1.3 (card layout)
   NOVALUTS.BIN         LUT pack
   THEME2UI.BIN         menu theme data
   THEMEDCW.BIN         menu theme data
@@ -47,7 +50,17 @@ DEFAULT_API_LEVEL = 1
 ZIP_DATE_TIME = (2020, 1, 1, 0, 0, 0)   # fixed timestamp for every zip entry
 ZIP_FILE_MODE = 0o100644                 # regular file, rw-r--r--
 
-# (card name, accepted source names in build dir, required?)
+# Card-dispatcher layout (mod: CARD=1 ./build.sh -> out/card_<build>/): GX80LDR.BIN is the small dispatcher that
+# starts NOVA12.BIN on firmware 1.2 and NOVA13.BIN on firmware 1.3. One release then serves both firmware versions.
+DISPATCHER_FILES = [
+    ("GX80LDR.BIN", ["GX80LDR.BIN"], True),
+    ("NOVA12.BIN", ["NOVA12.BIN"], True),
+    ("NOVA13.BIN", ["NOVA13.BIN"], True),
+]
+DISPATCHER_FIRMWARE = ["1.2", "1.3"]
+DISPATCHER_MAX = 2048          # the dispatcher must fit 2 KiB (fwdisp.ld)
+
+# (card name, accepted source names in build dir, required?) -- legacy single-payload layout (firmware 1.2 only)
 CARD_FILES = [
     ("GX80LDR.BIN", ["GX80LDR_nova.BIN"], True),
     ("NOVALUTS.BIN", ["NOVALUTS.BIN"], True),
@@ -104,7 +117,9 @@ def collect(build_dirs: list[Path], include_luts: bool = False, extras: list[Pat
         if not d.is_dir():
             raise ReleaseError(f"build directory not found: {d}")
     out: dict[str, Path] = {}
-    for card_name, sources, required in CARD_FILES:
+    dispatcher = bool(find_source(build_dirs, ["NOVA12.BIN", "NOVA13.BIN"]))
+    table = (DISPATCHER_FILES + CARD_FILES[1:]) if dispatcher else CARD_FILES
+    for card_name, sources, required in table:
         hits = find_source(build_dirs, sources)
         if not hits:
             if required:
@@ -117,6 +132,9 @@ def collect(build_dirs: list[Path], include_luts: bool = False, extras: list[Pat
             raise ReleaseError(f"{card_name}: different versions found in several build dirs: "
                                f"{', '.join(str(h) for h in hits)} - pass only the right one")
         out[card_name] = chosen
+    if dispatcher and out["GX80LDR.BIN"].stat().st_size > DISPATCHER_MAX:
+        raise ReleaseError(f"GX80LDR.BIN is {out['GX80LDR.BIN'].stat().st_size} bytes: with NOVA12.BIN / NOVA13.BIN "
+                           f"it must be the card dispatcher (at most {DISPATCHER_MAX} bytes), not a NOVA payload")
     for extra in extras or []:
         if not extra.is_file():
             raise ReleaseError(f"extra file not found: {extra}")
@@ -165,6 +183,7 @@ def readme_text(version: str, build_date: str, api_level: int) -> str:
         "",
         "INSTALL / UPDATE",
         "  Your camera must already be prepared for NOVA (see INSTALL-FIRST-TIME.md).",
+        "  Firmware 1.2 and 1.3: GX80LDR.BIN starts NOVA12.BIN or NOVA13.BIN to match.",
         "  1. Copy everything in this archive to the ROOT of the SD card",
         "     (GX80LDR.BIN must end up next to the DCIM folder, not inside a subfolder).",
         "     Replace existing files when asked. Your NOVA.CFG and LUTS folder are not",
@@ -185,7 +204,7 @@ def readme_text(version: str, build_date: str, api_level: int) -> str:
 
 
 def build_manifest(files: dict[str, bytes], version: str, build_date: str, api_level: int) -> dict:
-    return {
+    m = {
         "name": "NOVA",
         "format": MANIFEST_FORMAT,
         "version": version,
@@ -196,6 +215,9 @@ def build_manifest(files: dict[str, bytes], version: str, build_date: str, api_l
             for p in sorted(files)
         ],
     }
+    if "NOVA12.BIN" in files and "NOVA13.BIN" in files:
+        m["firmware"] = list(DISPATCHER_FIRMWARE)     # one release for both firmware versions (card dispatcher)
+    return m
 
 
 def _zinfo(name: str) -> zipfile.ZipInfo:

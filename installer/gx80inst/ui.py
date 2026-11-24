@@ -103,6 +103,23 @@ class UI:
     def pause(self, prompt: str = "Press Enter when done.") -> None:
         self._ask(prompt)
 
+    # ------------------------------------------------------------------ hooks a graphical front end overrides
+    def wait(self, msg: str) -> str:
+        """Wait for the user to do something physical (cable, card, battery). Returns the text typed, if any."""
+        return self.ask_text(msg + " Then press Enter.")
+
+    def wait_update(self, msg: str) -> str:
+        """Wait while the camera rewrites its firmware. Returns "" when it finished normally, otherwise what the
+        user reports."""
+        return self.ask_text(msg + " Then press Enter.")
+
+    def ask_file(self, prompt: str, hint: str = "", url: str = "") -> str:
+        """Ask for the path of a file (the official Panasonic firmware). Returns "" when none is given."""
+        return self.ask_text(prompt)
+
+    def progress_file(self, path, total: int) -> None:
+        """A long step is writing `path`, which will be `total` bytes long (progress display only)."""
+
 
 def default_log_path(log_dir: Path, stage: str) -> Path:
     stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")

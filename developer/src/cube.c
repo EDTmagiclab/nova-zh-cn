@@ -82,6 +82,7 @@ typedef struct {
 } geo;
 
 /* rgb (Q16 8-bit units, unclipped) of output node i, as ycc_to_rgb() */
+volatile int cube_rd_err, cube_rd_size, cube_rd_pos, cube_rd_err2;   /* b25: diagnostics (USB): first raw fs_read error, file size, position, error after the retry */
 static int g_lift;                                 /* CUBE_VLOG_LIFT: sample the cube at the lifted (real V-Log) point */
 static void node_rgb(int i, int rgb[3])
 {
@@ -145,9 +146,20 @@ int cube_convert(const char *path, u8 *table, int clip, void *work, u32 work_len
     if (work_len < CUBE_WORK_NEED(2)) return CUBE_E_WORK;
     g.n = 0; for (int c = 0; c < 3; c++) { g.dmin[c] = 0; g.dmax[c] = 1 << 16; }
     if (p_fopen(path)) return CUBE_E_OPEN;
+    /* b25: on the camera every .cube failed with CUBE_E_READ (-2): the firmware's fs_read returns an ERROR (0x8000xxxx)
+     * for a read that runs past the end of the file instead of a short count (the parser read 2 KiB chunks until a
+     * short read). Now the size is taken first (fs_seek to the end) and never more than the remaining bytes are asked
+     * for; with an unknown size, an error after data counts as the end. cube_rd_err = last raw fs_read error. */
+    int fsz = p_fsize(); u32 pos = 0; cube_rd_err = 0; cube_rd_size = fsz;
     for (int eof = 0; !eof && rc == CUBE_OK; ) {
-        int got = p_fread(chunk, CHUNK);
-        if (got < 0) { rc = CUBE_E_READ; break; }
+        u32 want = CHUNK; if (fsz >= 0) { u32 left = (u32)fsz - pos; if (pos >= (u32)fsz) left = 0; if (want > left) want = left; }
+        int got = want ? p_fread(chunk, want) : 0;
+        if (got < 0) {                                                   /* one retry: reopen, seek, a smaller read */
+            cube_rd_err = got; cube_rd_pos = (int)pos; p_fclose();
+            if (!p_fopen(path) && !p_fseek(pos)) got = p_fread(chunk, want > 512 ? 512 : want);
+            if (got < 0) { if (pos > 0 && fsz < 0) got = 0; else { cube_rd_err2 = got; rc = CUBE_E_READ; break; } }
+        }
+        pos += (u32)got;
         if (got == 0) { eof = 1; chunk[0] = '\n'; got = 1; }            /* flush a last line without newline */
         for (int k = 0; k < got && rc == CUBE_OK; k++) {
             int ch = chunk[k];
@@ -221,27 +233,80 @@ static int (* const fs_find)(void *, fs_find_spec *, int *, void *, int *, u32, 
 static int (* const fs_find_close)(int, int) = (int (*)(int, int))(0x2bac64u | 1);
 #endif
 
+/* b23 (D.24): on the camera (exFAT card written by Linux, \LUTS\SUPERIA.CUB / TEALORNG.CUB / V709.CUB, all 8.3 upper
+ * case) fs_find("\\LUTS\\*.CUB") returned 0xa508 (no match) with the entry array untouched. On this card the volume takes
+ * fs_find's second loop 0x1a929c, which opens "A:\DIR\" (0x2d2f28; failure = 0xa508 at once) and matches with 0x1842ea
+ * in CALLBACK form (array entries are filled through the trampoline 0x1a9238). The firmware's own callers that work on
+ * every card (PROC_MNG 0x347e52) use callback mode. So the listing now tries, in order, recording each rc:
+ *   1 callback mode  "\LUTS\*.CUB"  (the firmware-proven form)
+ *   2 callback mode  "\LUTS\*.*"    + own ".CUB" filter
+ *   3 array mode     "\LUTS\*.CUB"  (b20 form)
+ *   4 array mode     "\LUTS\*.*"    + own filter
+ * and stops at the first that yields names. Diagnostics (USB): cube_dbg[16] = {volume rc, rc1..rc4, hits1..hits4,
+ * fs_is_dir("\LUTS"), root "\*.*" rc, root hits, names taken, attempt used, calls, skipped}; cube_ent0 = first raw entry.
+ * The callback only copies names (no file call: the directory semaphore is held during the scan). */
+volatile int cube_dbg[16]; u8 cube_ent0[FS_ENT_SIZE];
+static char (*cb_names)[CUBE_NAME_LEN]; static int cb_max, cb_n, cb_hits, cb_filter, cb_first;
+static int is_cub(const char *n)
+{
+    int j = 0; while (j < 12 && n[j]) j++;
+    return j >= 5 && n[j - 4] == '.' && (n[j - 3] | 0x20) == 'c' && (n[j - 2] | 0x20) == 'u' && (n[j - 1] | 0x20) == 'b';
+}
+static int take(const u8 *e, char names[][CUBE_NAME_LEN], int *n, int max, int filter)
+{
+    u32 attr = (u32)e[0x58] | (u32)e[0x59] << 8;
+    if (attr & 0x18) { cube_dbg[15]++; return 0; }        /* directory / volume label */
+    char t[13]; int j = 0; while (j < 12 && e[j]) { t[j] = (char)e[j]; j++; } t[j] = 0;
+    if (!j || (filter && !is_cub(t)) || *n >= max) { cube_dbg[15]++; return 0; }
+    for (int k = 0; k <= j; k++) names[*n][k] = t[k];
+    (*n)++; return 1;
+}
+static int find_cb(const u8 *e, u32 *ctx)
+{
+    (void)ctx; cb_hits++;
+    if (!cb_first) { cb_first = 1; for (u32 k = 0; k < FS_ENT_SIZE; k++) cube_ent0[k] = e[k]; }
+    take(e, cb_names, &cb_n, cb_max, cb_filter);
+    return 1;                                              /* continue */
+}
+static int one_find(void *vol, const char *pat, void *work, int max, int cbmode, int *hits)
+{
+    int h = 0, h2 = 0, found = 0;
+    fs_find_spec s; s.path = pat; s.flags = 3; s.max = (u16)(cbmode ? 0 : max); s.zero = 0;
+    s.cb = cbmode ? (void *)find_cb : 0; s.user = 0;
+    int rc = fs_find(vol, &s, &h, cbmode ? 0 : work, &found, 0, &h2);
+    fs_find_close(h, h2);                                  /* always: releases the directory semaphore */
+    *hits = cbmode ? cb_hits : found;
+    return rc;
+}
 int cube_list(char names[][CUBE_NAME_LEN], int max, void *work, u32 work_len)
 {
-    static const char pat[] = "\\LUTS\\*.CUB";
-    void *vol = 0; int h = 0, h2 = 0, found = 0, n = 0;
+    static const char *const PAT[4] = { "\\LUTS\\*.CUB", "\\LUTS\\*.*", "\\LUTS\\*.CUB", "\\LUTS\\*.*" };
+    void *vol = 0; int n = 0;
+    cube_dbg[14]++; cube_dbg[13] = 0;
     if ((u32)max > work_len / FS_ENT_SIZE) max = (int)(work_len / FS_ENT_SIZE);
     if (max > 0xffff) max = 0xffff;
     if (max <= 0) return 0;
-    if (fs_get_volume(0, &vol) || !vol) return CUBE_E_FS;
-    fs_find_spec s; s.path = pat; s.flags = 3; s.max = (u16)max; s.zero = 0; s.cb = 0; s.user = 0;
-    int rc = fs_find(vol, &s, &h, work, &found, 0, &h2);
-    fs_find_close(h, h2);                                  /* always: releases the directory semaphore */
-    if (rc == 0xa508) return 0;                            /* no match (or no \LUTS folder) */
-    if (rc) return CUBE_E_FS;
-    if (found > max) found = max;
-    for (int i = 0; i < found; i++) {
-        const u8 *e = (const u8 *)work + (u32)i * FS_ENT_SIZE;
-        u32 attr = (u32)e[0x58] | (u32)e[0x59] << 8;
-        if (attr & 0x18) continue;                         /* directory / volume label */
-        int j = 0; while (j < 12 && e[j]) { names[n][j] = (char)e[j]; j++; }
-        names[n][j] = 0; if (j) n++;
+    int rv = fs_get_volume(0, &vol); cube_dbg[0] = rv;
+    if (rv || !vol) return CUBE_E_FS;
+#ifndef CUBE_HOST
+    cube_dbg[9] = ((int (*)(const char *))(0x2da914u | 1))("\\LUTS");   /* fs_is_dir */
+#endif
+    for (int at = 0; at < 4 && n == 0; at++) {
+        int cbm = at < 2, filt = (at & 1), hits = 0;
+        cb_names = names; cb_max = max; cb_n = 0; cb_hits = 0; cb_filter = filt; cb_first = 0;
+        int rc = one_find(vol, PAT[at], work, max, cbm, &hits);
+        cube_dbg[1 + at] = rc; cube_dbg[5 + at] = hits;
+        if (cbm) n = cb_n;
+        else if (rc == 0) {
+            if (hits > max) hits = max;
+            if (hits > 0) for (u32 k = 0; k < FS_ENT_SIZE; k++) cube_ent0[k] = ((const u8 *)work)[k];
+            for (int i = 0; i < hits; i++) take((const u8 *)work + (u32)i * FS_ENT_SIZE, names, &n, max, filt);
+        }
+        if (n) cube_dbg[13] = at + 1;
     }
+    if (!n) { int hits = 0; cb_names = names; cb_max = 0; cb_n = 0; cb_hits = 0; cb_filter = 1; cb_first = 1;   /* diagnostic only: does the root list at all? */
+        cube_dbg[10] = one_find(vol, "\\*.*", work, max, 1, &hits); cube_dbg[11] = hits; }
+    cube_dbg[12] = n;
     return n;
 }
 

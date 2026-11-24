@@ -10,7 +10,7 @@ It only ever touches the SD card you name. It never talks to the camera itself.
   python nova_card.py status  /media/me/LUMIX
   python nova_card.py remove  /media/me/LUMIX
 
-install   checks the archive, backs up an existing GX80LDR.BIN, NOVA.CFG and NOVA-MANIFEST.json
+install   checks the archive, backs up an existing GX80LDR.BIN, NOVA12/13.BIN, NOVA.CFG and NOVA-MANIFEST.json
           to NOVA-backup/<date-time>/ on the card, copies the new files, then reads every file
           back from the card and checks its SHA-256.  Your NOVA.CFG (settings) and your LUTS
           folder are never deleted or overwritten.
@@ -47,7 +47,7 @@ BACKUP_DIR = "NOVA-backup"
 REMOVED_DIR = "NOVA-removed"
 LUTS_DIR = "LUTS"
 # Names NOVA uses on the card root (besides what a manifest lists).
-KNOWN_NOVA_FILES = [PAYLOAD, "NOVALUTS.BIN", "THEME2UI.BIN", "THEMEDCW.BIN", "NOVALANG.BIN", SETTINGS,
+KNOWN_NOVA_FILES = [PAYLOAD, "NOVA12.BIN", "NOVA13.BIN", "NOVALUTS.BIN", "THEME2UI.BIN", "THEMEDCW.BIN", "NOVALANG.BIN", SETTINGS,
                     MANIFEST_NAME]
 NOVA_CREATED_RE = re.compile(r"^(NOVA\.CFG|NOVACS\d\d\.BIN)$", re.IGNORECASE)
 NAME_83_RE = re.compile(r"^[A-Z0-9_~!#$%&'()@^{}-]{1,8}(\.[A-Z0-9_~!#$%&'()@^{}-]{1,3})?$")
@@ -257,7 +257,27 @@ def copy_verified(src: Path, dst: Path) -> None:
         raise NovaError(f"backup copy of {src.name} does not match the original", EXIT_WRITE)
 
 
+def fsync_dir(d: Path) -> None:
+    """Make the directory entries of `d` (a file created or renamed in it) durable. Not available on Windows, where
+    flushing the file handle is what there is; harmless there."""
+    if os.name == "nt":
+        return
+    try:
+        fd = os.open(str(d), os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
 def write_file(dst: Path, data: bytes) -> None:
+    """Write `dst` so that it survives taking the card out: data flushed, then the rename flushed too. (Until
+    2026-11-23 only the data was flushed: on a card taken out without ejecting, the last file could stay named
+    '*.novatmp' and the camera could not find it.)"""
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".novatmp")
     with open(tmp, "wb") as f:
@@ -265,6 +285,7 @@ def write_file(dst: Path, data: bytes) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, dst)
+    fsync_dir(dst.parent)
 
 
 # ---------------------------------------------------------------- commands
@@ -299,7 +320,7 @@ def cmd_install(a) -> int:
     # Payload last, so an interrupted copy never leaves a new payload with old data files.
     plan.sort(key=lambda t: (t[0] == PAYLOAD, t[0]))
 
-    backups = [x for x in (card_path_of(card, n) for n in (PAYLOAD, SETTINGS, MANIFEST_NAME))
+    backups = [x for x in (card_path_of(card, n) for n in (PAYLOAD, "NOVA12.BIN", "NOVA13.BIN", SETTINGS, MANIFEST_NAME))
                if x is not None and x.is_file()]
     need = sum(len(d) for _, _, d in plan) + len(rel.manifest_bytes) + sum(b.stat().st_size for b in backups)
     free = shutil.disk_usage(card).free

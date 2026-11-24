@@ -134,30 +134,34 @@ void chroma_install(u8 *image, int sat_percent)
 }
 
 /* ------------------------------------------------------------------------------------------
- * White balance gains (x1024), index 0..3 = R, Gr, Gb, B (order LIKELY):
- *   sec 0x000: +0x10..+0x16 (regs 0x7c02c242..)            clamp 0x1fff (builder 0x161b40)
- *   sec 0x024: +0x2e..+0x34 (regs 0x7c02c25c..)            clamp 0x1fff
- *   sec 0x040: +0x44..+0x4a (written by 0xe79d0 to three reg groups 0x7c02c26e/76/7e);
- *              +0x4c..+0x52 and +0x54..+0x5a are copies the writer never reads (kept consistent)
- *   sec 0x274: +0x280..+0x286, +0x288..+0x28e, copies +0x294.., +0x29c..   clamp 0x3fff (0x161742)
+ * White balance gains (x1024), hardware order verified on camera: index 0..3 = B, Gb, Gr, R.
+ *   Builder 0x161b40 writes identical pristine gains to +0x10, +0x2e, +0x44, +0x4c and +0x54.
+ *   Hardware writers 0xe7940/0xe7996/0xe79d0 read ONLY +0x10, +0x2e and +0x44, never +0x4c/+0x54.
+ *   Reading from the untouched copy at +0x4c..+0x52 makes scaling 100% idempotent when the
+ *   firmware re-pushes a cached register image without rebuilding it (e.g. during AF half-press).
  * ------------------------------------------------------------------------------------------ */
-static void wb_pair(u8 *image, u32 off, int rp, int bp, u32 maxv)
+void wb_scale3(u8 *image, int r_percent, int g_percent, int b_percent)
 {
-    W16(image, off)     = (u16)scale_pct(W16(image, off), rp, maxv);
-    W16(image, off + 6) = (u16)scale_pct(W16(image, off + 6), bp, maxv);
+    u16 b0 = W16(image, 0x4c), g1 = W16(image, 0x4e), g2 = W16(image, 0x50), r0 = W16(image, 0x52);
+    if (!b0 || !r0 || (b0 == 0x400 && g1 == 0x400 && g2 == 0x400 && r0 == 0x400)) return;
+    if (r_percent < 40) r_percent = 40; if (r_percent > 250) r_percent = 250;
+    if (g_percent < 40) g_percent = 40; if (g_percent > 250) g_percent = 250;
+    if (b_percent < 40) b_percent = 40; if (b_percent > 250) b_percent = 250;
+    u16 sb = (b_percent == 100) ? b0 : (u16)scale_pct(b0, b_percent, 0x1fff);
+    u16 s1 = (g_percent == 100) ? g1 : (u16)scale_pct(g1, g_percent, 0x1fff);
+    u16 s2 = (g_percent == 100) ? g2 : (u16)scale_pct(g2, g_percent, 0x1fff);
+    u16 sr = (r_percent == 100) ? r0 : (u16)scale_pct(r0, r_percent, 0x1fff);
+    static const u16 offs[3] = { 0x010, 0x02e, 0x044 };
+    for (int i = 0; i < 3; i++) {
+        u32 o = offs[i];
+        W16(image, o)     = sb;
+        W16(image, o + 2) = s1;
+        W16(image, o + 4) = s2;
+        W16(image, o + 6) = sr;
+    }
 }
 
 void wb_scale(u8 *image, int r_percent, int b_percent)
 {
-    if (r_percent > 400) r_percent = 400;
-    if (b_percent > 400) b_percent = 400;
-    wb_pair(image, 0x010, r_percent, b_percent, 0x1fff);
-    wb_pair(image, 0x02e, r_percent, b_percent, 0x1fff);
-    wb_pair(image, 0x044, r_percent, b_percent, 0x1fff);
-    wb_pair(image, 0x04c, r_percent, b_percent, 0x1fff);
-    wb_pair(image, 0x054, r_percent, b_percent, 0x1fff);
-    wb_pair(image, 0x280, r_percent, b_percent, 0x3fff);
-    wb_pair(image, 0x288, r_percent, b_percent, 0x3fff);
-    wb_pair(image, 0x294, r_percent, b_percent, 0x3fff);
-    wb_pair(image, 0x29c, r_percent, b_percent, 0x3fff);
+    wb_scale3(image, r_percent, 100, b_percent);
 }

@@ -1,0 +1,254 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Gx80Installer.ViewModels"
+        x:Class="Gx80Installer.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="NOVA Installer"
+        Width="1020" Height="760" MinWidth="680" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Icon="/assets/icon.png"
+        Background="{DynamicResource AppBackground}">
+  <Grid>
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+      <!-- top bar -->
+      <Grid Grid.Row="0" Margin="34,22,34,0" ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Path Fill="{StaticResource StarBrush}" Width="26" Height="26" Stretch="Uniform"
+                Data="M 0,-12 C 1.2,-4 4,-1.2 12,0 C 4,1.2 1.2,4 0,12 C -1.2,4 -4,1.2 -12,0 C -4,-1.2 -1.2,-4 0,-12 Z" />
+          <TextBlock Text="NOVA" FontSize="20" FontWeight="Bold" LetterSpacing="1.5" VerticalAlignment="Center" />
+          <TextBlock Text="Installer" Classes="muted" FontSize="15" VerticalAlignment="Center" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="link" Content="Details" Command="{Binding ToggleDetailsCommand}" />
+      </Grid>
+
+      <!-- the big stages -->
+      <ItemsControl Grid.Row="1" ItemsSource="{Binding Phases}" Margin="40,22,40,0" MaxWidth="900"
+                    IsVisible="{Binding !IsWelcome}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:PhaseVM">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto,*" Height="48">
+                <Border Grid.Column="0" Height="3" CornerRadius="2" Background="{Binding LeftLine}" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Width="{Binding Size}" Height="{Binding Size}" CornerRadius="{Binding Radius}"
+                        Background="{Binding Fill}" BorderBrush="{Binding Ring}" BorderThickness="2.5"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding Glyph}" Foreground="{Binding NumberBrush}" FontSize="15" FontWeight="Bold"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <Border Grid.Column="2" Height="3" CornerRadius="2" Background="{Binding RightLine}" VerticalAlignment="Center" />
+              </Grid>
+              <TextBlock Text="{Binding Name}" HorizontalAlignment="Center" TextAlignment="Center" FontSize="14"
+                         FontWeight="{Binding LabelWeight}" Classes.muted="{Binding IsUpcoming}" Classes.current="{Binding IsCurrentPhase}" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <!-- the current screen -->
+      <Grid Grid.Row="2" Margin="34,18,34,10">
+
+        <!-- welcome -->
+        <ScrollViewer IsVisible="{Binding IsWelcome}" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" MaxWidth="720">
+          <StackPanel Spacing="22" Margin="0,6">
+            <TextBlock Text="Get your Lumix ready for NOVA" FontSize="34" FontWeight="Bold" TextWrapping="Wrap" />
+            <TextBlock Classes="muted" FontSize="16.5" TextWrapping="Wrap"
+                       Text="The installer puts NOVA's firmware on your camera, once. It takes about half an hour and tells you exactly what to do at every step." />
+            <TextBlock Classes="muted" FontSize="14" TextWrapping="Wrap"
+                       Text="Already have NOVA and want Panasonic's firmware back? Choose Remove NOVA." />
+            <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="20" Padding="28,24">
+              <StackPanel Spacing="16">
+                <TextBlock Text="Have these ready" FontSize="17" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="40,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="14">
+                  <TextBlock Grid.Row="0" Text="1" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="17" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" FontSize="15.5" TextWrapping="Wrap" Text="Your camera, with a fully charged battery." />
+                  <TextBlock Grid.Row="1" Text="2" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="17" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" FontSize="15.5" TextWrapping="Wrap" Text="Its USB cable." />
+                  <TextBlock Grid.Row="2" Text="3" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="17" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" FontSize="15.5" TextWrapping="Wrap" Text="Its SD card, formatted in the camera (MENU › Setup › Format) with one photo taken, and a card reader for this computer." />
+                  <TextBlock Grid.Row="3" Text="4" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="17" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" FontSize="15.5" TextWrapping="Wrap" Text="Panasonic's firmware file for your camera (GX80_V12.bin for version 1.2). The installer asks for it." />
+                </Grid>
+              </StackPanel>
+            </Border>
+            <StackPanel Orientation="Horizontal" Spacing="14">
+              <Button Classes="primary big" Content="Install NOVA" Command="{Binding StartCommand}" />
+              <Button Classes="secondary" Content="Remove NOVA" Command="{Binding RemoveCommand}" />
+              <Button Classes="secondary" Content="Try it with a simulated camera" Command="{Binding DemoCommand}" IsVisible="{Binding DevMode}" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <!-- working -->
+        <Border IsVisible="{Binding IsWorking}" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="720" Width="700"
+                Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="24" Padding="44,40">
+          <StackPanel Spacing="18">
+            <TextBlock Text="{Binding WorkHeadline}" FontSize="28" FontWeight="Bold" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding WorkBody}" Classes="muted" FontSize="16" TextWrapping="Wrap" />
+            <ProgressBar Height="8" CornerRadius="4" Minimum="0" Maximum="100" Margin="0,8,0,0"
+                         Value="{Binding Progress}" IsIndeterminate="{Binding Indeterminate}" Foreground="{DynamicResource Accent}" />
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="Please wait. You don't need to do anything." Classes="muted" FontSize="13.5" />
+              <TextBlock Grid.Column="1" Text="{Binding Percent}" IsVisible="{Binding ShowPercent}" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- a screen: what to do now -->
+        <ScrollViewer IsVisible="{Binding IsScreen}" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="760">
+          <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="24" Padding="42,38" Margin="2">
+            <StackPanel Spacing="20">
+              <ItemsControl ItemsSource="{Binding Banners}" IsVisible="{Binding Banners.Count}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:BannerVM">
+                    <Border Background="{Binding Background}" CornerRadius="12" Padding="16,12" Margin="0,0,0,6">
+                      <TextBlock Text="{Binding Text}" Foreground="{Binding Foreground}" FontWeight="SemiBold" TextWrapping="Wrap" FontSize="14.5" />
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Border Width="84" Height="84" CornerRadius="24" Background="{Binding IconBack}" HorizontalAlignment="Left">
+                <Path Width="44" Height="44" Stretch="Uniform" Stroke="{Binding IconBrush}" StrokeThickness="1.7"
+                      StrokeLineCap="Round" StrokeJoin="Round" Data="{Binding IconGeometry}"
+                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <StackPanel Spacing="6">
+                <TextBlock Text="{Binding Eyebrow}" IsVisible="{Binding HasEyebrow}" Foreground="{DynamicResource Accent}"
+                           FontSize="13" FontWeight="Bold" LetterSpacing="1.6" />
+                <TextBlock Text="{Binding Headline}" FontSize="30" FontWeight="Bold" TextWrapping="Wrap" />
+              </StackPanel>
+              <TextBlock Text="{Binding Body}" IsVisible="{Binding HasBody}" Classes="muted" FontSize="16.5" TextWrapping="Wrap" />
+
+              <ItemsControl ItemsSource="{Binding Actions}" IsVisible="{Binding HasActions}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ActionVM">
+                    <Grid ColumnDefinitions="46,*" Margin="0,7">
+                      <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource HoverFill}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <TextBlock Text="{Binding Number}" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="17.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <ComboBox IsVisible="{Binding IsSelect}" ItemsSource="{Binding Choices}" SelectedIndex="{Binding SelectedChoice}"
+                        PlaceholderText="Choose your SD card…" HorizontalAlignment="Stretch" FontSize="16" MinHeight="54">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="15" Margin="0,6" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+
+              <TextBox x:Name="TypedBox" Text="{Binding Typed}" IsVisible="{Binding HasTextInput}" FontSize="16" />
+
+              <CheckBox IsChecked="{Binding Checked}" IsVisible="{Binding HasCheckbox}">
+                <TextBlock Text="{Binding CheckboxLabel}" TextWrapping="Wrap" MaxWidth="600" FontSize="15" />
+              </CheckBox>
+
+              <Border x:Name="DropZone" IsVisible="{Binding IsFile}" BorderBrush="{DynamicResource Accent}" BorderThickness="2" CornerRadius="16"
+                      Background="{DynamicResource HoverFill}" Padding="26,24" DragDrop.AllowDrop="True">
+                <StackPanel Spacing="14">
+                  <TextBlock Text="Drop the file here" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                  <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center">
+                    <Button Classes="primary big" Content="Choose the file…" Command="{Binding ChooseFileCommand}" />
+                    <Button Classes="secondary" Content="Open Panasonic's page" Command="{Binding OpenUrlCommand}" IsVisible="{Binding HasUrl}" />
+                    <Button Classes="secondary" Content="I don't have it" Command="{Binding NoFileCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding HasOptions}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:OptionVM">
+                    <Button Classes="option" Content="{Binding Text}" Margin="0,4"
+                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).PickOptionCommand}" CommandParameter="{Binding}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,6,0,0" IsVisible="{Binding ShowButtons}">
+                <Button Classes="primary big" Content="{Binding Button}" Command="{Binding PrimaryCommand}" IsEnabled="{Binding CanPrimary}" IsVisible="{Binding IsNotDanger}" />
+                <Button Classes="danger" Content="{Binding Button}" Command="{Binding PrimaryCommand}" IsEnabled="{Binding CanPrimary}" IsVisible="{Binding IsDanger}" />
+                <Button Classes="secondary" Content="{Binding Secondary}" Command="{Binding SecondaryCommand}" IsVisible="{Binding HasSecondary}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+
+        <!-- done -->
+        <ScrollViewer IsVisible="{Binding IsDone}" HorizontalScrollBarVisibility="Disabled" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="760">
+          <Border Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="24" Padding="42,38" Margin="2">
+            <StackPanel Spacing="20">
+              <Border Width="84" Height="84" CornerRadius="42" Background="{Binding ResultBack}" HorizontalAlignment="Left">
+                <Path Width="44" Height="44" Stretch="Uniform" Stroke="White" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"
+                      Data="{Binding ResultGeometry}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock Text="{Binding Result}" FontSize="26" FontWeight="Bold" TextWrapping="Wrap" />
+              <TextBlock Text="What to do next" IsVisible="{Binding Success}" FontSize="17" FontWeight="SemiBold" />
+              <ItemsControl ItemsSource="{Binding NextSteps}" IsVisible="{Binding Success}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ActionVM">
+                    <Grid ColumnDefinitions="46,*" Margin="0,6">
+                      <Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource HoverFill}" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <TextBlock Text="{Binding Number}" Foreground="{DynamicResource Accent}" FontWeight="Bold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="16.5" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <ItemsControl ItemsSource="{Binding HelpLines}" IsVisible="{Binding Failed}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ActionVM">
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" FontSize="15.5" Margin="0,3" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="muted" TextWrapping="Wrap" FontSize="12.5" Text="{Binding LogPath, StringFormat='Log file: {0}'}" />
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <Button Classes="primary big" Content="Close" Command="{Binding CloseCommand}" />
+                <Button Classes="secondary" Content="Open the log folder" Command="{Binding OpenLogCommand}" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- what was found on the camera -->
+      <Border Grid.Row="3" IsVisible="{Binding HasFacts}" Margin="34,0,34,20" HorizontalAlignment="Center"
+              Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="16" Padding="18,10">
+        <StackPanel Orientation="Horizontal" Spacing="18">
+          <TextBlock Text="✓ Camera found" Foreground="#2FA36B" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" />
+          <ItemsControl ItemsSource="{Binding Facts}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="18" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FactVM">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="{Binding Label}" Classes="muted" FontSize="13" />
+                  <TextBlock Text="{Binding Value}" FontWeight="SemiBold" FontSize="13" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <!-- details drawer -->
+    <Border IsVisible="{Binding ShowDetails}" VerticalAlignment="Bottom" Height="260" Margin="30,0,30,30"
+            Background="{DynamicResource CardBackground}" BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" CornerRadius="14">
+      <DockPanel Margin="16,12">
+        <TextBlock DockPanel.Dock="Top" Text="Details (for support)" Classes="muted" FontSize="12.5" Margin="0,0,0,8" />
+        <ScrollViewer x:Name="DetailsScroll" HorizontalScrollBarVisibility="Disabled">
+          <TextBlock Text="{Binding Details}" FontFamily="Cascadia Mono,Menlo,Consolas,DejaVu Sans Mono,monospace" FontSize="11.5" TextWrapping="Wrap" />
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</Window>

@@ -37,6 +37,7 @@ int p_fopen(const char *p) { if (strstr(p, "NOVALUTS")) { strm = fopen("out/NOVA
 int p_fread(void *d, u32 n) { return strm ? (int)fread(d, 1, n, strm) : -1; }
 void p_fclose(void) { if (strm) fclose(strm); strm = 0; }
 int p_fseek(u32 off) { return strm && !fseek(strm, (long)off, SEEK_SET) ? 0 : -1; }
+int p_fsize(void) { if (!strm) return -1; long c = ftell(strm); fseek(strm, 0, SEEK_END); long n = ftell(strm); fseek(strm, c, SEEK_SET); return (int)n; }
 void *p_lease(u32 n) { return malloc(n); } void p_unlease(void *p) { free(p); }
 int p_file_write(const char *p, const void *s, u32 l) { (void)s; printf("write %s %u bytes\n", p, l); return (int)l; }
 static u8 *mem(u32 a) { static u8 ov[0x200000]; static u32 ova[4096]; static int n; (void)ova; (void)n;
@@ -76,7 +77,7 @@ static int c24s; int c24_set(int m) { c24s = m; return 0; } int c24_state_get(vo
 int c24_fix_poll(void) { return 0; } char c24_fixed[40], c24_fix_path[40]; int c24_full; int c24_fw_raw(int on, int e) { (void)on; (void)e; return 0; }
 int sscan_set(u32 hz) { (void)hz; return 0; } void sscan_off(void) {} void sscan_poll(void) {} void ecm_set(int a, int b) { (void)a; (void)b; } void ecm_poll(void) {}
 static int ucs; int ucam_init(void) { return 0; } int ucam_start_mjpeg(int a, u32 b) { (void)a; (void)b; ucs = 1; return 0; } int ucam_stop(void) { ucs = 0; return 0; }
-int ucam_state(void) { return ucs; } u32 ucam_frames(void) { return ucs ? 1234 : 0; } int ucam_last_err(void) { return 0; } void ucam_poll(void) {}
+int ucam_state(void) { return ucs; } u32 ucam_frames(void) { return ucs ? 1234 : 0; } int ucam_last_err(void) { return 0; } void ucam_poll(void) {} int ucam_hud_on, ucam_ui_on;
 int pstyle_row_is_rom(int r) { (void)r; return 1; } int pstyle_install_curve(int r, const u8 *rec, int w) { (void)r; (void)rec; (void)w; return 0; }
 const u8 *pstyle_rom_family(int f) { (void)f; return rom_fam0; } int pstyle_names_enable(int on) { return on; } int pstyle_current(void) { return 0; }
 int p_plain_shooting(void) { return 1; }
@@ -119,10 +120,15 @@ static u32 band[SCR_W * 48];
 static u32 spr[256 * 100];
 static void blit(int x, int y, int w, int h) { for (int j = 0; j < h; j++) for (int i = 0; i < w; i++) { u32 c = spr[j * w + i]; if (c >> 24) bb[(y + j) * SCR_W + x + i] = c; } }
 static void hline(int x0, int x1, int y, int t, u32 c) { for (int j = 0; j < t; j++) for (int x = x0; x < x1; x++) bb[(y + j) * SCR_W + x] = c; }
+/* b19: feat.c asks the HUD whether it composes (the simulator's preview always does) */
+#include "../src/hud.h"
+static hud_stats sim_hs; int hud_installed(void) { return 1; }
+const hud_stats *hud_get_stats(void) { sim_hs.presents++; return &sim_hs; }
 static void hud_preview(void)
 {
     char t[80]; int k = feat_chip_text(t);
-    if (k) { g_target(spr, 0, 0, 176, 28, 176); feat_draw_chip(176, 28, t, k); blit(208, 120, 176, 28); }   /* the camera's chip slot: 176 x 28 */
+    int bx = ((k & 0xff) == 5 || (k & 0xff) == 6) ? 272 : 208, by = bx == 272 ? 48 : 120;   /* b19: start-up chip at top centre */
+    if (k) { g_target(spr, 0, 0, 176, 28, 176); feat_draw_chip(176, 28, t, k); blit(bx, by, 176, 28); }   /* the camera's chip slot: 176 x 28 */
     int a, b, kind = feat_guide_lines(40, 0, 680, 480, &a, &b); u32 c = feat_guide_colour();
     if (kind == 1) { hline(40, 680, a, 2, c); hline(40, 680, b, 2, c); }
     if (kind == 2) for (int y = 0; y < SCR_H; y++) { bb[y * SCR_W + a] = bb[y * SCR_W + a + 1] = c; bb[y * SCR_W + b] = bb[y * SCR_W + b + 1] = c; }

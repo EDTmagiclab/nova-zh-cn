@@ -1,6 +1,6 @@
-"""Command line and the guided wizard used by the launchers.
+"""Command line of the installer engine (the native app starts `engine`; `wizard` is the same text program).
 
-  python -m gx80inst wizard                         guided installation (what the launchers start)
+  python -m gx80inst wizard                         guided installation in the terminal (text version)
   python -m gx80inst env                            check this computer (Python, libusb, permissions, files)
   python -m gx80inst check   [--simulate S]         read-only: identify the camera, decide if it is supported
   python -m gx80inst package [--rebuild [--official GX80_V12.bin]] [--route R]
@@ -8,6 +8,8 @@
   python -m gx80inst check-card   CARD --for ...     re-read the card and compare hashes
   python -m gx80inst install [--dry-run] [--route tested|direct|with-rehearsal] [--card CARD] [--nova ZIP]
   python -m gx80inst verify  [--simulate S]         read-only: confirm the project firmware is installed
+
+Without --nova, the final card step installs the NOVA release shipped in data/nova/ (firmware 1.2 and 1.3).
 
 Exit codes: 0 ok | 1 verification failed | 2 cannot start | 3 camera not supported | 4 write failed part-way |
 5 stopped by the user. Every run writes a log file (path printed at the end).
@@ -26,7 +28,7 @@ from . import card as cardmod
 from .camera import FakeCamera, RealCamera, ScriptRunner
 from .flow import Flow
 from .state import Lock
-from .package import (build_package, check_project_key, rebuild_prerequisites, rebuild_selftest,
+from .package import (build_package, check_project_key, package_path, rebuild_prerequisites, rebuild_selftest,
                       verify_package)
 from .targets import Targets
 from .ui import UI, default_log_path
@@ -47,8 +49,8 @@ def cmd_env(t, ui, a) -> int:
     ui.say(f"  libusb-1.0: {lib or 'NOT FOUND'}")
     if not lib:
         ok = False
-        ui.say("  PROBLEM: libusb-1.0 is needed to talk to the camera. Use the launcher for your system, or see "
-               "INSTALL-FIRST-TIME.md, 'Requirements'.")
+        ui.say("  PROBLEM: libusb-1.0 is needed to talk to the camera. Download the installer again (it carries its "
+               "own copy).")
     if platform.system() == "Linux":
         rules = [p for p in sorted(Path("/etc/udev/rules.d").glob("*.rules"))
                  if "2370" in p.read_text(errors="ignore") and "04da" in p.read_text(errors="ignore").lower()] \
@@ -98,7 +100,7 @@ def cmd_package(t, ui, a) -> int:
         ui.title(f"Firmware {prof['label']}: project package(s)")
         if a.build:
             for n in names:
-                out = paths.repo_root() / prof["packages"][n]["file"]
+                out = package_path(prof, n)
                 if out.is_file() and not a.force:
                     ui.say(f"  {n}: {out} exists (use --force to rebuild it)")
                     continue
@@ -108,6 +110,9 @@ def cmd_package(t, ui, a) -> int:
             if a.dry_run:
                 continue
         for n in names:
+            if a.rebuild and not package_path(prof, n).is_file():
+                ui.say(f"  {n}: not built yet (the rebuild below builds it)")
+                continue
             try:
                 info = verify_package(t, prof, n)
             except InstallerError as e:
@@ -126,10 +131,20 @@ def cmd_package(t, ui, a) -> int:
     return EXIT_OK if ok else 1
 
 
+def nova_zip_arg(a, ui=None):
+    """--nova ZIP, else the release shipped with the installer (data/nova/), else None."""
+    if getattr(a, "nova", None):
+        return Path(a.nova)
+    z = paths.bundled_nova()
+    if z is not None and ui is not None:
+        ui.say(f"NOVA release shipped with the installer: {z.name}")
+    return z
+
+
 def cmd_prepare(t, ui, a) -> int:
     prof = t.profile_by_id("v1.2")
     return cardmod.prepare(t, prof, Path(a.card), a.purpose, ui, dry_run=a.dry_run, force=a.force,
-                           nova_zip=Path(a.nova) if a.nova else None)
+                           nova_zip=nova_zip_arg(a, ui) if a.purpose == "final" else None)
 
 
 def cmd_check_card(t, ui, a) -> int:
@@ -145,8 +160,9 @@ def cmd_install(t, ui, a) -> int:
     if a.dry_run:
         ui.box(["DRY RUN: nothing is written to the camera, the card or anywhere else.",
                 "The camera is " + (f"SIMULATED ('{sim}')." if sim else "real, but only read.")])
+    nz = nova_zip_arg(a, ui)
     flow = Flow(t, ui, cam, ScriptRunner(ui, a.dry_run), dry_run=a.dry_run, route=a.route, card=a.card,
-                nova_zip=a.nova, skip_backup=a.skip_backup)
+                nova_zip=str(nz) if nz else None, skip_backup=a.skip_backup)
     try:
         if a.dry_run:
             code = flow.install()
@@ -158,20 +174,67 @@ def cmd_install(t, ui, a) -> int:
     return code
 
 
+UDEV_RULE_DST = "/etc/udev/rules.d/60-gx80-service.rules"
+
+
+def _udev_rule_missing() -> bool:
+    if platform.system() != "Linux" or os.geteuid() == 0:
+        return False
+    rules = Path("/etc/udev/rules.d")
+    return not (rules.is_dir() and any("2370" in p.read_text(errors="ignore") for p in rules.glob("*.rules")))
+
+
+def offer_udev_rule(ui) -> None:
+    """Linux only: the camera's USB service interface needs a udev rule. In the app this is one button (the system
+    asks for the password); the text installer keeps telling the user what to run."""
+    if not _udev_rule_missing() or not hasattr(ui, "screen"):
+        return
+    src = paths.INSTALLER_DIR / "udev" / "60-gx80-service.rules"
+    r = ui.screen(key="usb-permission", icon="usb", headline="Allow access to the camera",
+                  text="Linux needs your permission before a program may talk to the camera over USB. This installs "
+                       "one small rule, once. Your password is asked by the system, not by this installer.",
+                  button="Allow", secondary="Not now")
+    if r != "primary":
+        return
+    if not src.is_file():
+        ui.say(f"PROBLEM: the rule file {src} is missing from the installer.")
+        return
+    import shutil
+    import subprocess
+    cmd = f"cp '{src}' '{UDEV_RULE_DST}' && udevadm control --reload-rules && udevadm trigger"
+    if not shutil.which("pkexec"):
+        ui.say("PROBLEM: this system has no pkexec. Run this in a terminal, then start the installer again:\n"
+               f"  sudo sh -c \"{cmd}\"")
+        return
+    rc = subprocess.run(["pkexec", "sh", "-c", cmd]).returncode
+    ui.say("USB access allowed." if rc == 0 else
+           f"PROBLEM: the USB rule could not be installed (exit code {rc}). If you cancelled the password question, "
+           "start the installer again.")
+
+
 def cmd_wizard(t, ui, a) -> int:
-    """What the launchers start: computer check, then the guided installation. No choices to make."""
+    """The text version of the guided installation: computer check, then install or remove NOVA."""
     ui.box(["GX80 installer " + __version__,
             "Prepares a Lumix GX80 / GX85 / GX7 Mark II for NOVA. You need: the camera with a FULLY",
             "CHARGED battery, its USB cable, its SD card and a card reader on this computer."])
+    offer_udev_rule(ui)
     if selftest(t, ui, quiet=True) != EXIT_OK:
         ui.result = "NOT DONE: this computer is not ready (see PROBLEM above). Nothing was changed."
         return EXIT_START
-    flow = Flow(t, ui, RealCamera(t, ui), ScriptRunner(ui, False), route=a.route)
+    nz = nova_zip_arg(a, ui)
+    if getattr(a, "demo", False):
+        ui.box(["DEMO: simulated camera and card. Nothing is read from or written to any device."])
+        flow = Flow(t, ui, FakeCamera(t, getattr(a, "simulate", None) or "stock"), ScriptRunner(ui, True),
+                    route=a.route, nova_zip=str(nz) if nz else None, demo=True, mode=getattr(a, "mode", None))
+    else:
+        flow = Flow(t, ui, RealCamera(t, ui), ScriptRunner(ui, False), route=a.route,
+                    nova_zip=str(nz) if nz else None, mode=getattr(a, "mode", None))
     try:
         with Lock():
-            code = flow.install()
+            code = flow.run_wizard()
     finally:
         ui.result = flow.result_line
+        ui.next_steps = flow.next_steps
     return code
 
 
@@ -185,8 +248,8 @@ def selftest(t, ui, quiet: bool = False) -> int:
         probs.append("Python 3.8 or newer is needed. Fix: install Python from python.org.")
     lib = usbshim.libusb_available()
     if not lib:
-        probs.append("The USB library (libusb) is missing. Fix: start the installer with the launcher for your "
-                     "system (it installs it); on Linux install the package 'libusb-1.0'.")
+        probs.append("The USB library (libusb) is missing. Fix: download the installer again (it carries its own "
+                     "copy); when running from source on Linux, install the package 'libusb-1.0'.")
     sysname = platform.system()
     if sysname == "Linux" and os.geteuid() != 0:
         rules = Path("/etc/udev/rules.d")
@@ -206,6 +269,10 @@ def selftest(t, ui, quiet: bool = False) -> int:
         probs.append(str(e))
     for prof in t.data["firmware"]:
         for n in prof["routes"][prof["default_route"]]["packages"]:
+            if not package_path(prof, n).is_file():
+                notes.append(f"firmware {prof['label']} package '{n}': built from Panasonic's official file when "
+                             "needed")
+                continue
             try:
                 verify_package(t, prof, n)
                 notes.append(f"firmware {prof['label']} package '{n}': OK")
@@ -237,7 +304,7 @@ def selftest(t, ui, quiet: bool = False) -> int:
 
 def cmd_selftest(t, ui, a) -> int:
     code = selftest(t, ui)
-    ui.result = ("READY: this computer is ready. Next: double-click the launcher and follow the steps."
+    ui.result = ("READY: this computer is ready. Next: open the installer and follow the steps."
                  if code == EXIT_OK else "NOT READY: fix the PROBLEM lines above, then run the check again.")
     return code
 
@@ -248,7 +315,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--log-dir", help="where to write the log file")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("wizard", help="guided installation")
+    s = sub.add_parser("engine", help="the installation for the native app (JSON lines on stdin/stdout)")
+    s.add_argument("--route", help=argparse.SUPPRESS)
+    s.add_argument("--nova", help="NOVA release .zip for the final card step")
+    s.add_argument("--demo", action="store_true", help="simulated camera and card (for trying the app; writes nothing)")
+    s.add_argument("--simulate", metavar="SCENARIO", help="with --demo: start state of the simulated camera")
+    s.add_argument("--mode", choices=("install", "uninstall"), help="skip the first question and do this")
+    s.set_defaults(fn=cmd_engine_placeholder)
+    s = sub.add_parser("wizard", help="guided installation, text version")
     s.add_argument("--route", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_wizard)
     s = sub.add_parser("env", help="check this computer (details)")
@@ -314,8 +388,20 @@ HELP_SCREEN = {
 }
 
 
+def cmd_engine_placeholder(t, ui, a):          # replaced in main(); the parser needs a callable
+    raise InstallerError("internal: engine runs outside the text UI")
+
+
 def main(argv=None) -> int:
     a = build_parser().parse_args(argv)
+    if a.cmd == "engine":                      # protocol on stdout only: no text-UI output at all
+        from .engine import run_engine
+        try:
+            t = Targets.load(paths.targets_file())
+        except InstallerError as e:
+            sys.stderr.write(f"ERROR: {e}\n")
+            return e.code
+        return run_engine(t, a, cmd_wizard, HELP_SCREEN)
     log_dir = Path(a.log_dir) if a.log_dir else paths.log_dir()
     ui = UI(default_log_path(log_dir, a.cmd))
     ui.result = ""

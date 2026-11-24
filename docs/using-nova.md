@@ -1,6 +1,6 @@
 # Using NOVA
 
-[Home](../README.md) · [First-time installation](installation-first-time.md) · **Using NOVA** · [Features](features.md) · [Languages](languages.md) · [Troubleshooting](troubleshooting.md)
+[Home](../README.md) · [First-time installation](installation-first-time.md) · **Using NOVA** · [Features](features.md) · [Webcam](webcam.md) · [Languages](languages.md) · [Troubleshooting](troubleshooting.md)
 
 This guide assumes your camera has already been prepared once (see the
 [first-time installation](installation-first-time.md)). Everything below is just files on the SD card.
@@ -10,14 +10,14 @@ This guide assumes your camera has already been prepared once (see the
 ## What you need
 
 - A GX80 / GX85 / GX7 Mark II that has been **prepared for NOVA** (once).
-- The **NOVA release** for your camera ([Download](../README.md#download) – *coming soon*).
+- The **NOVA release** for your camera ([Download](../README.md#download)).
 - An **SD card**. Any card is fine for photos and normal video; for the higher bitrates use a **V60 or faster** card.
 - A computer with an SD card reader.
 - *Optional:* Python 3.8 or newer, for the `nova_card.py` helper that checks every file for you.
 
 ## Installing NOVA on the card
 
-A NOVA release is one archive, `NOVA-<version>.zip` (for example `NOVA-0.9.0.zip`). Installing and updating work the
+A NOVA release is one archive, `NOVA-<version>.zip` (for example `NOVA-1.0.0.zip`). Installing and updating work the
 same way.
 
 ### The easy way: unpack by hand
@@ -28,7 +28,9 @@ same way.
 
    ```
    DCIM\               your photos and videos (made by the camera)
-   GX80LDR.BIN         NOVA itself
+   GX80LDR.BIN         NOVA loader (picks firmware 1.2 or 1.3)
+   NOVA12.BIN          NOVA for firmware 1.2
+   NOVA13.BIN          NOVA for firmware 1.3
    NOVALUTS.BIN        films and built-in LUTs
    NOVALANG.BIN        translations
    THEME2UI.BIN        menu theme
@@ -47,10 +49,10 @@ same way.
 copies the new files and reads every file back.
 
 ```
-python nova_card.py verify  NOVA-0.9.0.zip
-python nova_card.py install NOVA-0.9.0.zip E:\              (Windows: the card's drive letter)
-python nova_card.py install NOVA-0.9.0.zip /Volumes/LUMIX   (macOS)
-python nova_card.py install NOVA-0.9.0.zip /media/you/LUMIX (Linux)
+python nova_card.py verify  NOVA-1.0.0.zip
+python nova_card.py install NOVA-1.0.0.zip E:\              (Windows: the card's drive letter)
+python nova_card.py install NOVA-1.0.0.zip /Volumes/LUMIX   (macOS)
+python nova_card.py install NOVA-1.0.0.zip /media/you/LUMIX (Linux)
 ```
 
 | Command | What it does |
@@ -134,14 +136,18 @@ for them; otherwise they stay off and NOVA shows a note.
 1. Download the new `NOVA-<version>.zip`.
 2. **Drag its files onto the SD card** and let the computer replace the old ones (or run
    `nova_card.py install`).
-3. Done. Your settings and your `LUTS` folder are kept. You never need the first-time installer again.
+3. Done. Your settings and your `LUTS` folder are kept. You never need the installer again for updates (it carries
+   the NOVA release that was current when it was built, so a newer release is simply copied to the card).
 
 ## Turning NOVA off
 
 - **For one start:** hold **DISP.** while switching on. Next time NOVA is back.
 - **Completely:** take the card out, delete or rename `GX80LDR.BIN`, or run `python nova_card.py remove <card>`.
+- **For good, with Panasonic's firmware back:** open the installer and choose **Remove NOVA**
+  ([how](installation-first-time.md#removing-nova)).
 
-Nothing has to be "undone" on the camera: NOVA never stored anything in it.
+NOVA itself never stores anything in the camera, so switching it off needs nothing more. Only the one-time
+preparation changed the camera's firmware, and *Remove NOVA* undoes that.
 
 ## If a start goes wrong
 

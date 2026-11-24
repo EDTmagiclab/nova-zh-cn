@@ -96,12 +96,14 @@ static void browsers_init(void)
       pg_look_browser = (page){"Look library", IC_FILTER_VINTAGE, look_index, k, curve_panel}; }
     n = 0; n_lut_index = 0;
     lut_index[n_lut_index++] = (item){"No LUT", IT_ACTION, 0, IC_RADIO_BUTTON_UNCHECKED, 0,0,0, 0,0,0,0, lut_off, 0, "Switch the 3D LUT stage off", 0};
-    for (int g = 0; g < N_LUT_GROUPS; g++) {
+    for (int gi = 0; gi < N_LUT_GROUPS; gi++) {
+        int g = gi == 0 ? LUT_GROUP_CARD : gi <= LUT_GROUP_CARD ? gi - 1 : gi;   /* b21 (D.24): card LUTs first, as "Custom" */
         int first = n;
         for (int i = 0; i < n_luts; i++) if (lut_group[i] == g) lut_items[n++] = (item){lut_name[i], IT_ACTION, 0, g == 1 ? IC_GRADIENT : IC_LAYERS, 0,0,0, i + 1,0,0,0, pick_lut, 0, "SET loads it into the camera's 9x9x9 colour table", inf_lut_on};
         if (n == first) continue;
-        lut_pages[g] = (page){LUT_GROUP[g], IC_LAYERS, lut_items + first, n - first, 0};
-        lut_index[n_lut_index++] = (item){LUT_GROUP[g], IT_SUB, 0, IC_FOLDER, 0,0,0, 0, n - first,0,0, 0, &lut_pages[g], "Applied live to the viewfinder, photos and video", inf_count};
+        const char *gname = g == LUT_GROUP_CARD ? "Custom" : LUT_GROUP[g];     /* shown only when the card has LUTs (empty groups are skipped) */
+        lut_pages[g] = (page){gname, IC_LAYERS, lut_items + first, n - first, 0};
+        lut_index[n_lut_index++] = (item){gname, IT_SUB, 0, IC_FOLDER, 0,0,0, 0, n - first,0,0, 0, &lut_pages[g], "Applied live to the viewfinder, photos and video", inf_count};
     }
     pg_lut_browser.n = n_lut_index;
 }
@@ -145,30 +147,35 @@ static const char *inf_variant(item *it)
 }
 static void grain_changed(item *it) { (void)it; feat_grain_changed(); menu_toast(feat_status(), 1400); }
 static const char *const GRAINS[] = {"Film default", "Off", "Low", "Standard", "High"};
-static const char *const GTYPE[] = {"Lumix (G9)", "Rough"};      /* G9G */
+static const char *const GTYPE[] = {"Lumix", "Rough"};      /* G9G */
 static const char *const TEXT4[] = {"Off", "Low", "Standard", "High"};
 static item it_looks[] = {
+ {"Photo Styles", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},   /* b21 (D.26): the camera-menu styles at the top, clearly visible */
+ {"Cinelike D / V in Photo Style", IT_TOGGLE, FL_EXP, IC_LOCK_OPEN, &cfg.cinelike, 0,0, 0,0,0,0, native_changed, 0, "The firmware's hidden styles 8 and 9 in the camera's own menu", 0},
+ {"L.Monochrome D in Photo Style", IT_TOGGLE, FL_EXP, IC_FILTER_B_AND_W, &cfg.lmonod, 0,0, 0,0,0,0, look_changed, 0, "The camera's L.Monochrome gets Panasonic's L.Monochrome D curve; its name stays L.Monochrome", 0},
+ {"Looks", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Look", IT_SUB, FL_EXP, IC_FILTER_VINTAGE, 0, 0,0, 0,0,0,0, 0, &pg_look_browser, "Film stocks (3D LUT films), cinema and camera looks", inf_cur_look},
  {"Live LUT", IT_SUB, FL_EXP, IC_LAYERS, 0, 0,0, 0,0,0,0, 0, &pg_lut_browser, "3D LUT in the camera's own colour stage: film stocks, false colour", inf_cur_lut},
  {"Strength", IT_INT, 0, IC_TUNE, &cfg.look_strength, 0,0, 0,100,10,"%", look_changed, 0, "Film: blends its 3D LUT toward neutral (0) / full film (100). Other looks: camera curve to look", 0},
  {"Film variant", IT_INT, 0, IC_LAYERS, &cfg.film_var, 0,0, 0,4,1,0, variant_changed, 0, "Other scans of the same stock in the film LUT collection", inf_variant},
+ {"Film WB", IT_TOGGLE, 0, IC_WB_SUNNY, &film_wb_on, 0,0, 0,0,0,0, engine_changed, 0, "Apply each film's characteristic white balance shift (warmth / tint) before the LUT so Auto WB does not cancel it", 0},
+ {"WB warmth", IT_INT, 0, IC_THERMOSTAT, &wb_shift_ab, 0,0, -12,12,1,0, engine_changed, 0, "Amber (+) or blue (-) white balance shift before the film LUT. Peek (DISP.) to tune live", 0},
+ {"WB tint", IT_INT, 0, IC_TUNE, &wb_shift_gm, 0,0, -12,12,1,0, engine_changed, 0, "Green (+) or magenta (-) white balance shift before the film LUT", 0},
  {"Tone tuner", IT_SUB, FL_NEW, IC_SHOW_CHART, 0, 0,0, 0,0,0,0, 0, &pg_tone, "Contrast, shadows, highlights and levels on any style", 0},
  {"Colour mixer", IT_SUB, FL_NEW, IC_PALETTE, 0, 0,0, 0,0,0,0, 0, &pg_mix, "Saturation and hue for eight colour bands", 0},
  {"Grain and texture", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
- {"Grain (photos)", IT_CHOICE, FL_EXP, IC_TEXTURE, &cfg.grain, GRAINS, N(GRAINS), 0,0,0,0, grain_changed, 0, "JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain stage; type Lumix replaces its output by the G9 grain. Try single shots first: long bursts may drop it; Exif may say Rough Monochrome", 0},
- {"Grain type", IT_CHOICE, FL_EXP, IC_TEXTURE, &cfg.grain_type, GTYPE, N(GTYPE), 0,0,0,0, grain_changed, 0, "Lumix (G9): Panasonic's G9 Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera", 0},   /* G9G */
- {"Texture (video / live)", IT_CHOICE, FL_EXP, IC_SCIENCE, &cfg.texture, TEXT4, N(TEXT4), 0,0,0,0, engine_changed, 0, "Not film grain: less noise reduction, more detail, so the sensor's own noise shows (stronger at high ISO)", 0},
+ {"Grain (photos)", IT_CHOICE, FL_EXP, IC_TEXTURE, &cfg.grain, GRAINS, N(GRAINS), 0,0,0,0, grain_changed, 0, "JPEG photos only (RAW untouched), through the camera's Rough Monochrome grain stage; type Lumix replaces its output by NOVA's Lumix grain. Try single shots first: long bursts may drop it; Exif may say Rough Monochrome", 0},
+ {"Grain type", IT_CHOICE, FL_EXP, IC_TEXTURE, &cfg.grain_type, GTYPE, N(GTYPE), 0,0,0,0, grain_changed, 0, "Lumix: Panasonic's Grain Effect computed by NOVA (fine, mid-tone grain, luma only), adds ~0.7-1.1 s per JPEG (estimate). Bursts and shots under 1.5 s apart get Rough instead. Not yet tried on the camera", 0},   /* G9G */
+ {"Texture (video / live)", IT_CHOICE, FL_EXP, IC_SCIENCE, &cfg.texture, TEXT4, N(TEXT4), 0,0,0,0, engine_changed, 0, "Not film grain: less noise reduction, more detail, so the sensor's own noise shows (stronger at high ISO). Subtle on the LCD: judge it on the file", 0},
  {"Options", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
- {"L.Monochrome D in Photo Style", IT_TOGGLE, FL_EXP, IC_FILTER_B_AND_W, &cfg.lmonod, 0,0, 0,0,0,0, look_changed, 0, "The camera's L.Monochrome gets Panasonic's L.Monochrome D curve (G9); its name stays L.Monochrome", 0},
  {"Look colour", IT_TOGGLE, FL_EXP, IC_GRADIENT, &cfg.look_colour, 0,0, 0,0,0,0, look_changed, 0, "Also apply the look's colour response, not only its tone", 0},
  {"Apply instantly", IT_TOGGLE, FL_EXP, IC_BOLT, &cfg.live, 0,0, 0,0,0,0, look_changed, 0, "Write tone and saturation into every frame (image-engine hook)", 0},
- {"Cinelike D / V in Photo Style", IT_TOGGLE, FL_EXP, IC_LOCK_OPEN, &cfg.cinelike, 0,0, 0,0,0,0, native_changed, 0, "The firmware's hidden styles 8 and 9 in the camera's own menu", 0},
 };
 static const char *const BR4K[] = {"Camera (100)", "125 Mbps", "150 Mbps", "200 Mbps"};
 static const char *const GATE[] = {"Off", "4:3 24p"};   /* [video-fix 6] owner: one option only; 30p and 16:9 removed */
 static void assist_changed2(item *it) { (void)it; feat_apply_assist(); }
 static void video_changed(item *it) { (void)it; feat_apply_video(); menu_toast(feat_status(), 2000); }
-static const char *const VQN[] = {"Camera menu", "FHD 60p 200M ALL-I", "FHD 30p 200M ALL-I", "FHD 24p 200M ALL-I", "FHD 60p 100M", "FHD 30p 100M", "FHD 24p 100M", "FHD 60p 50M", "FHD 30p 50M", "HD 720 60p"};
+static const char *const VQN[] = {"Camera menu", "FHD 60p 200M ALL-I", "FHD 30p 200M ALL-I", "FHD 24p 200M ALL-I", "FHD 60p 100M", "FHD 30p 100M", "FHD 24p 100M", "FHD 60p 50M", "FHD 30p 50M"};   /* b28: HD 720 60p removed (AVCHD id) */
 static const char *const C24[] = {"Off", "24.00p (crop)", "23.98p full width", "24.00p full width"};
 static void sscan_changed(item *it) { (void)it; feat_apply_sscan(); menu_toast(feat_status(), 1800); }
 static void sscan_hz_changed(item *it) { (void)it; if (cfg.sscan) feat_apply_sscan(); }
@@ -177,8 +184,8 @@ extern int og_uv; void og_uv_changed(void);
 static void uv_changed(item *it) { (void)it; og_uv_changed(); }
 static item it_video[] = {
  {"Remove 29:59 limit", IT_TOGGLE, FL_EXP, IC_TIMER, &cfg.rec_limit_off, 0,0, 0,0,0,0, limit_changed, 0, "Patches the limit check in RAM; reverts at power cycle", 0},
- {"Hidden quality", IT_CHOICE, FL_EXP, IC_MOVIE_FILTER, &cfg.vq, VQN, N(VQN), 0,0,0,0, video_changed, 0, "Hidden encoder modes (MP4). Set back to Camera menu before power-off", 0},
- {"4K bitrate", IT_CHOICE, FL_EXP, IC_SPEED, &cfg.br4k, BR4K, N(BR4K), 0,0,0,0, video_changed, 0, "4K modes incl. 4K 24p and open gate: encoder target and rate control raised; needs a V60+ card", 0},
+ {"Hidden quality", IT_CHOICE, FL_EXP, IC_MOVIE_FILTER, &cfg.vq, VQN, N(VQN), 0,0,0,0, video_changed, 0, "Hidden encoder modes (MP4). Records fine; clips play on a computer, not in the camera. Set back to Camera menu before power-off", 0},
+ {"4K bitrate (experimental)", IT_CHOICE, FL_EXP, IC_SPEED, &cfg.br4k, BR4K, N(BR4K), 0,0,0,0, video_changed, 0, "4K modes incl. 4K 24p and open gate: encoder target raised; needs a V60+ card. Experimental: may stop or block recording (then set Camera, or pull the battery). Camera at every start", 0},
  {"Open gate", IT_CHOICE, FL_EXP, IC_ASPECT_RATIO, &cfg.open_gate, GATE, N(GATE), 0,0,0,0, video_changed, 0, "Rec Quality 4K 24p + Aspect Ratio 4:3: 3328x2496 24p from the full sensor height (crop 1.11). Not with 4K Photo", 0},
  {"4K 24p", IT_CHOICE, FL_EXP, IC_MOVIE_FILTER, &cfg.c24, C24, N(C24), 0,0,0,0, video_changed, 0, "Set Rec Quality 4K 24p first. 24.00p crop, or 23.98/24.00p full width (Aspect Ratio 16:9). Not with Open gate / Hidden quality", 0},
  {"Ultraviolet", IT_TOGGLE, FL_EXP, IC_VIGNETTE, &og_uv, 0,0, 0,0,0,0, uv_changed, 0, "Full-sensor open gate only: swaps the sensor's colour phase for a purple dream look", 0},
@@ -233,15 +240,22 @@ static item it_disp[] = {
  {"Camera menu theme", IT_CHOICE, FL_EXP, IC_PALETTE, &cfg.cam_accent, CAMACC, N(CAMACC), 0,0,0,0, camui_changed, 0, "Restyles the camera's own menus like recent Lumix bodies; each level adds one part", 0},
  {"Red frame while recording", IT_TOGGLE, FL_EXP, IC_VIDEOCAM, &cfg.rec_frame2, 0,0, 0,0,0,0, 0, 0, "As on recent Lumix bodies", 0},
 };
-static void act_webcam(item *it) { (void)it; feat_webcam_toggle(); menu_toast(feat_status(), 2200); }
-static const char *inf_webcam(item *it) { (void)it; return feat_webcam_text(); }
+extern int ucam_hud_on, ucam_ui_on;   /* usbcam.c: NOVA.CFG webcam_hud; 1 while a stream runs (refreshed by ucam_poll) */
+static void act_webcam(item *it)       /* plain On/Off: On starts the basic stream (the PC app starts 1080p itself), Off stops any */
+{
+    int want = *it->val;
+    if (want != feat_webcam_running()) feat_webcam_toggle();
+    *it->val = feat_webcam_running();
+    if (want && !*it->val) menu_toast(feat_status(), 2200);   /* only a refusal is reported */
+}
 static item it_tools[] = {
 #ifdef NOVA_TEST
  {"Screenshot", IT_ACTION, FL_EXP, IC_SCREENSHOT_MONITOR, 0, 0,0, 0,0,0,0, act_shot, 0, "Save the screen overlay to the card as a BMP", 0},
 #endif
  {"NOVA settings", IT_INFO, FL_LIVE, IC_SAVE, 0, 0,0, 0,0,0,0, 0, 0, "Saved automatically to NOVA.CFG on the card (shortly after a change, once the menu is closed) and read at start-up", inf_cfg},
  {"Reset NOVA settings", IT_ACTION, FL_DANGER, IC_RESTART_ALT, 0, 0,0, 0,0,0,0, act_reset, 0, "Every NOVA setting back to its default and switched off; deletes NOVA.CFG", 0},
- {"USB webcam", IT_ACTION, FL_EXP, IC_USB, 0, 0,0, 0,0,0,0, act_webcam, 0, "640x480 MJPEG over USB: plain live view, then run live/gx80cam.py on the PC. SET starts / stops", inf_webcam},
+ {"USB webcam", IT_TOGGLE, FL_EXP, IC_USB, &ucam_ui_on, 0,0, 0,0,0,0, act_webcam, 0, "Streams the camera picture over USB to the GX80 Webcam app on the PC", 0},
+ {"Webcam: camera HUD (experimental)", IT_TOGGLE, FL_EXP, IC_USB, &ucam_hud_on, 0,0, 0,0,0,0, 0, 0, "Adds the camera's HDMI on-screen info to the webcam picture. Experimental: may stop the stream after some seconds. Without HUD is the stable mode", 0},
  G9P_TOOLS_ITEMS,   /* G9P */
 };
 static const char *inf_shots(item *it) { (void)it; static char b[16]; fmt_int(b, (int)p_peek32(0x41e04)); return b; }
@@ -269,6 +283,7 @@ static void theme_changed(item *it)
     T.accent = acc[cfg.theme]; T.accent_text = acct[cfg.theme];
     T.bg = (T.bg & 0xffffff) | ((u32)(cfg.opacity * 255 / 100) << 24);
 }
+void pages_luts_changed(void) { browsers_init(); }   /* b21: card LUTs rescanned (feat.c) */
 void pages_init(void)
 {
     pages_lang_names();

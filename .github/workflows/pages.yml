@@ -1,12 +1,10 @@
 # Deploys the static website in site/ to GitHub Pages.
-# Not active until Settings -> Pages -> Source is set to "GitHub Actions" (see developer/DEVELOPERS.md, section 11).
 name: Deploy website
 
-# Manual only for now (Pages is not enabled yet). When you publish the site, add back:
-#   push:
-#     branches: [main]
-#     paths: ['site/**', '.github/workflows/pages.yml']
 on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

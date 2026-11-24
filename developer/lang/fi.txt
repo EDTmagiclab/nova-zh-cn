@@ -129,8 +129,8 @@ Standard
 High
 = Voimakas
 
-Lumix (G9)
-= Lumix (G9)
+Lumix
+= Lumix
 
 Rough
 = Karkea
@@ -195,8 +195,8 @@ Remove 29:59 limit
 Hidden quality
 = Piilotettu laatu
 
-4K bitrate
-= 4K-bittinopeus
+4K bitrate (experimental)
+= 4K-bittinopeus (kokeellinen)
 
 Open gate
 = Open gate
@@ -588,8 +588,8 @@ Last result
 Camera settings
 = Kameran asetukset
 
-Auto ISO (G9)
-= Auto-ISO (G9)
+Auto ISO
+= Auto-ISO
 
 Min. shutter speed
 = Pisin suljinaika
@@ -951,3 +951,7 @@ My LUTs
 Auto (camera)
 = Auto (kamera)
 
+# rc1: webcam HUD row, webcam status, hidden quality messages
+
+Webcam: camera HUD (experimental)
+= Webcam: kameran HUD (kokeellinen)

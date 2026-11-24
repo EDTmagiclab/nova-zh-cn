@@ -1,0 +1,21 @@
+# Hash-pinned Python wheels for the NOVA Webcam engine (Python 3.12), one set of hashes per platform wheel
+# (linux-x64, win-x64, macos-arm64, macos-x64). pyvirtualcam has no Linux wheel: only Windows/macOS install it.
+numpy==2.5.5 \
+    --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507 \
+    --hash=sha256:7da9a248f149cfbb220c6da964a59c8d051d516704f7758acfb81eb382a05d97 \
+    --hash=sha256:919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30 \
+    --hash=sha256:b96e9ee49ccbdb5676359f852a4497f7a9c5df6c377d8877f5330d6fd3ff42e4
+Pillow==13.0.0 \
+    --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca \
+    --hash=sha256:67c8d44ad89fa7eb88de5d6ef6199b1e03dd24974f85a67639fc8badb801fe79 \
+    --hash=sha256:fc481f742ccda20e9ed760b8f978dff50f2a4e9bc253ac167fb0a05b0783ef52 \
+    --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b
+pyvirtualcam==0.15.0 \
+    --hash=sha256:249f65b70092a6966c1af36b1d5d5489bfb5728e47d88f353408946d0d0462fd \
+    --hash=sha256:761f8d25e96d7987e0c383ac144bd5d314b9d4edee07e844f057dfb6c8ddb6da \
+    --hash=sha256:ca94ee514dbe9014766cc7bb442bc2c0521770cb1cb3220300f5cc017e4f14e2
+simplejpeg==1.10.1 \
+    --hash=sha256:a6268e6113091cdae60534e0eff5c1840db3635f15279278eecffbeaf8c47476 \
+    --hash=sha256:dd331dbccdff7da695eae8485c3dc370555250bfac3c801c9b68a404689924fc \
+    --hash=sha256:e49ac348fe8191a372eda1095f9a14d031b4b171027b8b9a259d6a78a8842052 \
+    --hash=sha256:e4a6feddce6253da724803eb0275f55bcf51337e59706cf1012eb7bea379769d

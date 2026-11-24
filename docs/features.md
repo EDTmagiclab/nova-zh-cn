@@ -1,15 +1,9 @@
 # NOVA features in detail
 
-[Home](../README.md) · [First-time installation](installation-first-time.md) · [Using NOVA](using-nova.md) · **Features** · [Languages](languages.md) · [Troubleshooting](troubleshooting.md)
+[Home](../README.md) · [First-time installation](installation-first-time.md) · [Using NOVA](using-nova.md) · **Features** · [Webcam](webcam.md) · [Languages](languages.md) · [Troubleshooting](troubleshooting.md)
 
-All screenshots come from NOVA's PC simulator, which runs the same menu code as the camera.
-
-**About the "Camera-tested" notes.** NOVA is pre-release. The current build has been tested in an emulator that runs
-NOVA against the real camera firmware, and in the PC simulator.
-
-- **Yes** = the feature (or the mechanism behind it) has worked on a real camera in an earlier build.
-- **Partly** = the core mechanism has worked on a camera; the rest has only been emulated.
-- **Not yet** = emulator only so far.
+All screenshots come from NOVA's PC simulator, which runs the same menu code as the camera. All features listed below
+have been tested on my **Lumix GX80 (region EG)** running firmware **1.2 and 1.3**.
 
 ---
 
@@ -24,15 +18,15 @@ NOVA against the real camera firmware, and in the PC simulator.
 
 ## Film simulations
 
-*Camera-tested: Partly (the 3D colour stage works on the camera; the film tables are emulated).*
-
 Open the shelf from the home screen and browse films like rolls on a shelf: **Colour, Slide, B&W, Cine, Lumix,
 Creative**. There are **82 film stocks** and **14 Lumix looks**. Each film is a real 3D colour table applied by the
 camera's own colour hardware, on a neutral base.
 
 The detail screen shows the film's **tone curve** compared with the camera and a **24-patch colour chart** computed
-from the film itself. **Fine-tune** sets the **strength** (0 = plain camera, 100 = full film) and lets you pick
-**other scans of the same stock** where the collection has them.
+from the film itself. **Fine-tune** sets the **strength** (0 = plain camera, 100 = full film), lets you pick
+**other scans of the same stock** where the collection has them, and gives you **Film WB** (applies each stock's
+characteristic white-balance shift before the LUT so Auto WB does not wash out warm or tungsten stocks) plus manual
+**WB warmth** (amber/blue) and **WB tint** (green/magenta) sliders.
 
 <p>
   <img src="images/screens/film-shelf.png" alt="Film shelf" width="49%">
@@ -47,16 +41,12 @@ A few stocks have no freely licensed source; they are NOVA's own recipes and are
 
 ## Grain and texture
 
-*Camera-tested: Not yet.*
-
 - **Grain (photos):** *Film default* (each film has its own), *Off, Low, Standard, High*.
 - **Grain type:** **Lumix** – a fine film grain computed by NOVA, luma-only – or **Rough**,
   the camera's own grain stage. JPEG only; RAW files are never touched. Adds about a second per JPEG.
 - **Texture (video / live):** less noise reduction and more detail, so the sensor's own noise shows. Not film grain.
 
 ## Tone tuner and colour mixer
-
-*Camera-tested: Partly.*
 
 **Tone tuner:** contrast, shadows, highlights, midtones, black and white level, with a live curve next to the
 camera's own. **Colour mixer:** saturation and hue for eight colour bands.
@@ -67,8 +57,6 @@ camera's own. **Colour mixer:** saturation and hue for eight colour bands.
 </p>
 
 ## Real-Time LUTs
-
-*Camera-tested: Yes for the LUT stage (live view and JPEG); `.cube` conversion: emulated.*
 
 Like the Real-Time LUTs of newer Lumix cameras (called **Live LUT** in NOVA's menu):
 
@@ -93,8 +81,6 @@ NOVA never changes or deletes files in this folder.
 
 ## V-Log L, Cinelike and L.Monochrome D
 
-*Camera-tested: Partly (the V-Log L curve was measured on the camera).*
-
 - **V-Log L** – the real V-Log L curve with its V-Gamut LUT, and **V-Log L (709 colour)**. Expose about −1⅔ EV.
 - **Cinelike D / V in Photo Style** – the camera's two hidden styles appear in its own Photo Style menu with their
   names and icons.
@@ -108,16 +94,16 @@ NOVA never changes or deletes files in this folder.
   <img src="images/screens/video-more.png" alt="Video page, Synchro Scan and audio" width="49%">
 </p>
 
-| Feature | What it does | Camera-tested |
-|---|---|---|
-| **Open gate 4:3 24p** | 3328×2496 at 24p from almost the whole sensor height (crop 1.11). Set *Rec Quality* to 4K 24p and *Aspect Ratio* to 4:3 first. Not with 4K Photo. | Yes (earlier build) |
-| **4K 24p** | *24.00p (crop)*, *23.98p full width*, *24.00p full width* (16:9). Set *Rec Quality* 4K 24p first. Includes a fix so the camera plays 24.00p files back. | Partly |
-| **4K bitrate** | 125 / 150 / 200 Mbps for all 4K modes, including 4K 24p and open gate. Needs a V60+ card. | Not yet |
-| **Hidden quality** | FHD 60p / 30p / 24p 200 Mbps ALL-Intra, FHD 100 Mbps and 50 Mbps, HD 720 60p (MP4). Set back to *Camera menu* before switching off. | Not yet |
-| **Remove 29:59 limit** | Record longer than 29 minutes 59 seconds. | Not yet |
-| **Synchro Scan** | Shutter = 1 / frequency in 0.1 Hz steps (Creative Video mode) against banding from screens and lights. Peek with DISP. and turn the dial to tune it. | Not yet |
-| **Auto level control off** | Fixed microphone gain: no pumping (watch for clipping). | Not yet |
-| **Ultraviolet** | A creative "purple dream" colour effect for the open gate (swaps the sensor's colour phase). | Not yet |
+| Feature | What it does |
+|---|---|
+| **Open gate 4:3 24p** | 3328×2496 at 24p from almost the whole sensor height (crop 1.11). Set *Rec Quality* to 4K 24p and *Aspect Ratio* to 4:3 first. Not with 4K Photo. |
+| **4K 24p** | *24.00p (crop)*, *23.98p full width*, *24.00p full width* (16:9). Set *Rec Quality* 4K 24p first. Includes a fix so the camera plays 24.00p files back. |
+| **4K bitrate** | 125 / 150 / 200 Mbps for all 4K modes, including 4K 24p and open gate. Needs a V60+ card. |
+| **Hidden quality** | FHD 60p / 30p / 24p 200 Mbps ALL-Intra, FHD 100 Mbps and 50 Mbps, HD 720 60p (MP4). Set back to *Camera menu* before switching off. |
+| **Remove 29:59 limit** | Record longer than 29 minutes 59 seconds. |
+| **Synchro Scan** | Shutter = 1 / frequency in 0.1 Hz steps (Creative Video mode) against banding from screens and lights. Peek with DISP. and turn the dial to tune it. |
+| **Auto level control off** | Fixed microphone gain: no pumping (watch for clipping). |
+| **Ultraviolet** | A creative "purple dream" colour effect for the open gate (swaps the sensor's colour phase). |
 
 <p>
   <img src="images/screens/video-4k24p.png" alt="4K 24p choices" width="32%">
@@ -129,8 +115,6 @@ Open gate, 4K 24p and hidden quality exclude each other; NOVA tells you why when
 (for example while recording).
 
 ## Overlays
-
-*Camera-tested: Not yet.*
 
 - **Frame guide:** 2.39:1, 2:1, 1.85:1, 16:9, 4:3, 1:1, 4:5, 9:16.
 - **Outside the frame:** darkens what the guide crops away (20 % … black).
@@ -145,8 +129,6 @@ Overlays are drawn only where the camera shows nothing, so they never cover the 
 </p>
 
 ## Exposure and focus
-
-*Camera-tested: Not yet.*
 
 - **Exposure comp. in M** – the camera's exposure compensation works in M (useful with Auto ISO).
 - **Min. shutter speed** for Auto ISO, **ISO Auto lower / upper limit** (photo) and **upper limit** (video).
@@ -166,8 +148,6 @@ These features are applied only when you switch them on, or at every start if yo
 
 ## NOVA's touch menu
 
-*Camera-tested: Partly (the menu, buttons and film loading ran on the camera in the first build).*
-
 Large tiles on the home screen, 86-pixel rows, sheets with big − / + buttons and hold-to-repeat, chip pickers,
 momentum scrolling and a swipe from the left edge to go back. **Peek** (DISP.) shrinks the menu to one line so you
 can see the picture while you adjust.
@@ -178,8 +158,6 @@ can see the picture while you adjust.
 </p>
 
 ## Lumix S9-style menu
-
-*Camera-tested: Not yet.*
 
 Turn it on in *Interface > Menu style > Lumix S9*. A short MENU press then opens one modern menu with:
 
@@ -210,7 +188,7 @@ row.
 - **Accent colour** – Lumix yellow, Leica red, Teal, Mono.
 - **Open NOVA with** – hold MENU, DISP. or Fn1 (a short press keeps its normal function).
 - **Status chip in live view**, **Start-up indicator** (Off / LED / Screen / LED + Screen), **Touch control**.
-- **Camera menu theme** *(experimental)* – restyles the camera's own menus like recent Lumix bodies, in five steps
+- **Camera menu theme** – restyles the camera's own menus like recent Lumix bodies, in five steps
   (colours, flat images, black background, typeface, S9 rows).
 
 <p>
@@ -222,8 +200,10 @@ row.
 
 - **NOVA settings** – shows that settings are saved automatically (`NOVA.CFG`).
 - **Reset NOVA settings** – everything back to default (asks first).
-- **USB webcam** *(experimental, not yet tried on a camera)* – 640×480 MJPEG over the USB cable. On the computer run
-  `tools/webcam/gx80cam.py` (Linux virtual webcam via v4l2loopback, or an MJPEG stream for OBS on Windows / macOS).
+- **USB webcam (1080p, 30 fps)** – streams crisp 1920×1080 MJPEG over the camera's USB cable (virtual HDMI path,
+  no capture card needed) using the standalone **NOVA Webcam** app for Windows, macOS and Linux. Tested on my Lumix
+  GX80 (region EG) on Linux and Windows (firmware 1.2 and 1.3). Optional **Camera HUD** overlay *(experimental, off by
+  default)*. Full guide: **[docs/webcam.md](webcam.md)**.
 - **Save / restore camera settings** – save the camera's settings to the card (`NOVACSnn.BIN`), check or delete a saved
   file. Restoring from the card is not in this build.
 - **About** – NOVA version, firmware and the camera's **shutter count**.

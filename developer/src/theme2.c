@@ -32,7 +32,7 @@ static int jpoke(u32 addr, u32 expect, u32 v)
     if (nj >= T2_MAX_PATCH) return -4;
     if (p_peek32(addr) != expect) return -1;
     J[nj].addr = addr; J[nj].orig = expect; J[nj].mine = v; J[nj].code = 0; nj++;
-    p_poke32(addr, v);
+    { extern void p_poke32_j(u32 a, u32 v); p_poke32_j(addr, v); }   /* b20: always journalled (theme tables in firmware RAM survive a warm restart) */
     return 0;
 }
 /* code word: single aligned 32-bit store through p_code_patch (cache maintenance); caller verified line placement */

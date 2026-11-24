@@ -124,10 +124,9 @@ class MemCamera:
         prog = bytearray((REPO / ("decrypted_v12" if fw == "v1.2" else "decrypted_v13") / "program.plaintext.bin")
                          .read_bytes())
         if installed:
-            for spec in pkgmod.recipe_patches(T, prof, "loader6"):
-                _, off, hx = spec.split(":", 2)
-                b = bytes.fromhex(hx)
-                prog[int(off, 16):int(off, 16) + len(b)] = b
+            for comp, items in pkgmod.recipe_patches(T, prof, "loader6").items():
+                for off, b in items:
+                    prog[off:off + len(b)] = b
         self.prog = bytes(prog)
         self.low = bytearray((REPO / "dumps/gx80_mem_22m.bin").read_bytes())
         self.data = bytearray((REPO / "dumps/live_data_1d00000.bin").read_bytes())

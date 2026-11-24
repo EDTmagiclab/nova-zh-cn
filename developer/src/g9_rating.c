@@ -334,8 +334,8 @@ static u32 g_fobj[8];          /* fs_file object, 0x1c bytes (vtable 0x65ade0 se
 static int g_open;
 int g9r_io_open_rw(const char *path)
 {
-    int r;
-    if (g_open) return -1;
+    int r; extern int nova_fs_ok(void);
+    if (g_open || !nova_fs_ok()) return -1;                                 /* b20: file gate (fw.c) */
     p_memset(g_fobj, 0, sizeof g_fobj);
     r = FS_OPEN(g_fobj, path, 2 /* existing, no create */, 2 /* read/write */);
     if (r != 0) return -1;

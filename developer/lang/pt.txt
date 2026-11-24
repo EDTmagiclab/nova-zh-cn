@@ -129,8 +129,8 @@ Standard
 High
 = Alto
 
-Lumix (G9)
-= Lumix (G9)
+Lumix
+= Lumix
 
 Rough
 = Áspero
@@ -195,8 +195,8 @@ Remove 29:59 limit
 Hidden quality
 = Qualidade oculta
 
-4K bitrate
-= Taxa de bits 4K
+4K bitrate (experimental)
+= Taxa de bits 4K (experimental)
 
 Open gate
 = Open gate
@@ -588,8 +588,8 @@ Last result
 Camera settings
 = Definições da câmara
 
-Auto ISO (G9)
-= ISO automático (G9)
+Auto ISO
+= ISO automático
 
 Min. shutter speed
 = Velocidade mín. obturador
@@ -951,3 +951,7 @@ My LUTs
 Auto (camera)
 = Auto (câmara)
 
+# rc1: webcam HUD row, webcam status, hidden quality messages
+
+Webcam: camera HUD (experimental)
+= Webcam: HUD da câmara (experimental)

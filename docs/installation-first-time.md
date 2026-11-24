@@ -7,6 +7,9 @@
 > supported by Panasonic. "Panasonic" and "Lumix" are trademarks of Panasonic Holdings Corporation. There is **no
 > warranty of any kind**; if your camera is damaged, nobody is responsible but you. It may void your warranty.
 
+**Licence:** NOVA and this installer are free to use and share, and not for sale (MIT with the Commons Clause). The
+full text is in `LICENSE.txt` in the installer folder; third-party components are listed in `THIRD-PARTY-NOTICES.txt`.
+
 You do this **once per camera**, with the camera connected to a computer. After that you never need the computer for
 NOVA again: NOVA and its updates are plain files on the SD card (see [After installing](#after-installing)).
 
@@ -14,19 +17,23 @@ NOVA again: NOVA and its updates are plain files on the SD card (see [After inst
 
 ## In one paragraph
 
-The installer puts the NOVA project's firmware on your camera: Panasonic's own firmware (1.2 or 1.3, whichever your
-camera has) with three small changes: (1) the camera accepts firmware files signed with the NOVA project's key instead
-of Panasonic's, (2) when it starts, the camera runs a file called `GX80LDR.BIN` from the SD card if there is one (that
-file is NOVA), (3) nothing else. You do not choose anything: the installer finds out which camera and firmware you have.
+The **NOVA Installer** is a normal program for Windows, macOS and Linux. It walks you through the installation one
+screen at a time and puts the NOVA project's firmware on your camera: Panasonic's own firmware (1.2 or 1.3, whichever
+your camera has) with three small changes: (1) the camera accepts firmware files signed with the NOVA project's key
+instead of Panasonic's, (2) when it starts, the camera runs a file called `GX80LDR.BIN` from the SD card if there is
+one (that file is NOVA), (3) nothing else. You do not choose anything: the installer finds out which camera and
+firmware you have. You do not install Python or anything else: the program carries what it needs. The same program
+also **removes** NOVA and puts Panasonic's firmware back: choose **Remove NOVA** on the first screen
+([Removing NOVA](#removing-nova)).
 
 ## Which cameras
 
 | Camera | |
 |---|---|
-| DMC-GX80, DMC-GX85, DMC-GX7 Mark II with Panasonic firmware **1.2** | Supported. Version 1.2 is what the developer's camera runs. |
-| The same cameras with Panasonic firmware **1.3** | Supported, but **not yet tested on any camera** (see [What has been tested](#what-has-been-tested)). |
+| DMC-GX80, DMC-GX85, DMC-GX7 Mark II with Panasonic firmware **1.2** | Supported and fully tested on my Lumix GX80 (region EG). |
+| The same cameras with Panasonic firmware **1.3** | Supported and fully tested on my Lumix GX80 (region EG). |
 | Any other firmware version | First update the camera to Panasonic's official 1.3 the normal way, then run the installer. |
-| Any region | Accepted. Only a European **EG** camera has been done so far; the installer tells you if yours is the first of its region. |
+| Any region | Accepted. So far I have only tested it on my European **EG** GX80; the installer tells you if yours is the first of its region. |
 
 You can see the firmware version on the camera: **MENU > Setup > Version Disp.** You do not need to: the installer
 reads it, and refuses anything it cannot identify.
@@ -36,10 +43,10 @@ reads it, and refuses anything it cannot identify.
 - **While the camera rewrites its firmware it must not lose power.** If the battery runs out or is taken out, or the
   camera is switched off during that time, it may never start again, and **no way to repair it without Panasonic
   service is known.** The installer only starts when the camera reports a full battery.
-- The camera rewrites its firmware **twice** during the installation.
-- It has been done on **one** camera so far (firmware 1.2, region EG). Firmware 1.3 has only been checked on a
-  computer.
-- Going back to Panasonic's original firmware has **never been tested** (see [Undoing it](#undoing-it)).
+- The camera rewrites its firmware **twice** during the installation (and once when you remove NOVA).
+- So far I have tested this on my own **Lumix GX80 (region EG)**, on both firmware 1.2 and 1.3.
+- Going back to Panasonic's firmware is done by the installer ([Removing NOVA](#removing-nova)), and I tested it on my
+  GX80 for both versions. It rewrites the firmware once, with the same risk.
 
 ### Security: please read
 
@@ -49,6 +56,7 @@ reads it, and refuses anything it cannot identify.
 - There are **no automatic or over-the-air updates**. Nothing changes unless you put a file on the card yourself and
   confirm an update on the camera.
 - A `GX80LDR.BIN` on the card runs with full access to the camera at every start. Use only official NOVA releases.
+- Removing NOVA ([below](#removing-nova)) closes this again: the camera then accepts only Panasonic's own firmware.
 
 ---
 
@@ -57,78 +65,112 @@ reads it, and refuses anything it cannot identify.
 - The camera, its **fully charged** battery (charge until the charger light goes out) and its USB cable.
 - Its SD card, **formatted in the camera** (MENU > Setup > Format; this erases the card) with **one photo taken**
   afterwards, and at least 1 GB in size. A card reader on the computer.
-- The complete installer folder (`installer/` of a NOVA installer download). <!-- TODO(owner): the installer download (with its firmware packages) is not published yet -->
+- **Panasonic's firmware file** for your version, which the installer asks for and checks (it must be the genuine
+  file, byte for byte): for 1.2 it is `GX80_V12.bin`, for 1.3 `GX80_V13.bin` (the 1.3 download is a `.zip` that the
+  installer reads directly). Get it from [Panasonic's support page](http://panasonic.jp/support/global/cs/dsc/). The
+  1.2 download is a Windows self-extracting `GX80_V12.exe`: unpack it to get the `.bin` (on Mac and Linux with 7-Zip or
+  The Unarchiver). If you cannot find version 1.2 there, update the camera to Panasonic's 1.3 first. I cannot distribute
+  Panasonic's firmware directly. Save the file in your **Downloads** folder with its original name and the installer
+  finds it by itself.
+- The installer for your computer: `NOVA-Installer-<version>-windows-x64.zip`, `…-macos-arm64.zip` (Apple Silicon:
+  M1 and later), `…-macos-x64.zip` (Intel Mac) or `…-linux-x64.tar.gz`, from the
+  [Releases page](https://github.com/frxncyyy/nova/releases). Check its SHA-256 against `SHA256SUMS`.
+
+### Before connecting: service mode or region unlock (strongly recommended)
+
+On a stock camera, Panasonic hides the USB service interface (`04da:2370`) that the installer needs. You have two ways
+to expose it:
+
+1. **Region unlock ([region-unlock.md](region-unlock.md)) – strongly recommended:** a quick button sequence you do
+   once. After that, the camera exposes `04da:2370` automatically on every normal power-on. This simplifies
+   installation and any future troubleshooting (no need to repeat the button combo at every restart), lets **NOVA
+   Webcam** connect automatically without holding buttons each time, and unlocks 30p/60p on PAL bodies so the webcam
+   can run at a full 30 fps.
+2. **Temporary service mode (each time):** if you prefer not to region-unlock, switch the camera **OFF**, turn the mode
+   dial to **P**, hold **PLAYBACK + AF/AE LOCK + RIGHT arrow** together, and switch the camera **ON** while holding
+   them. That enables `04da:2370` for that session only.
 
 ### Windows 10 / 11
-1. Install **Python 3** from [python.org](https://www.python.org/downloads/). During setup tick **"Add python.exe to
-   PATH"**. This is the only thing you install yourself.
-2. The camera needs the **WinUSB** driver for its service connection: install [Zadig](https://zadig.akeo.ie/),
-   connect the camera (switched on as in step 2 below), choose *Options > List All Devices*, select the device with
-   ID **04DA 2370**, choose **WinUSB**, click *Install Driver*. Only for that device. *(Not yet tested.)*
-3. Double-click **`install-windows.bat`** in the `installer` folder. The first time it needs the internet for a minute
-   (it downloads the USB library into its own folder; nothing else on the PC changes).
+1. Unzip the file anywhere you can write (for example Documents) and double-click **`NOVA-Installer.exe`**.
+   If SmartScreen warns about an unknown publisher: *More info > Run anyway* (the program is not code-signed).
+2. The camera's service connection needs the **WinUSB** driver. Install [Zadig](https://zadig.akeo.ie/), switch the
+   camera on (region-unlocked, or in temporary service mode with mode dial **P** and **PLAYBACK + AF/AE LOCK + RIGHT**
+   held at power-on; USB cable straight into the computer), choose *Options > List All Devices*, select the device with
+   ID **04DA 2370**, choose **WinUSB**, click *Install Driver*. Only for that device, once.
 
 ### macOS
-1. Install **Python 3** from [python.org](https://www.python.org/downloads/).
-2. Double-click **`install-macos.command`** in the `installer` folder. If macOS refuses: right-click it, choose
-   *Open*. The first time it needs the internet for a minute. *(Not yet tested on a Mac.)*
+1. Unzip the file. Double-click **`Fix-macOS.command`** once (it removes the download quarantine and signs the app
+   on your Mac, no account needed). If macOS refuses to open the script: right-click it, choose *Open*.
+2. Open **NOVA Installer**. *(I haven't been able to test the Mac build on a real Mac yet: see
+   [What has been tested](#what-has-been-tested).)*
 
 ### Linux
-1. Double-click **`install-linux.sh`** and choose "Run in terminal" (or run `sh install-linux.sh`).
-2. If it says Python or libusb is missing, it shows the one command to install it.
-3. When it offers the **USB permission rule**, answer `y` (it asks for your password once).
-
-**Before connecting the camera** you can check your computer: in the `installer` folder run
-`python3 -m gx80inst selftest` (Windows: `.venv\Scripts\python -m gx80inst selftest`). It must end with **READY**.
+1. Unpack the archive and run **`NOVA-Installer`** (double-click, or `./NOVA-Installer` in a terminal).
+2. The first time, the installer asks to allow USB access to the camera. Press **Allow**; your system asks for the
+   password once. (It installs a small udev rule, `60-gx80-service.rules`.)
 
 ---
 
-## What happens (the installer guides you through every step)
+## What happens
 
-The installer shows **"Step X of N"** and tells you exactly what to do. You only handle the camera, the cable, the
-battery and the card, and you type `UPDATE` once before each of the two firmware updates.
+The window shows five stages along the top (**Connect, Back up, Update 1, Update 2, Finish**) and, below, exactly what
+to do now: one screen at a time, with a numbered list and one big button. Technical details are under **Details**.
+Press **Install NOVA** on the first screen to start.
 
-1. **Computer check.** Done automatically.
-2. **Connect the camera.** USB cable into the computer (not a hub), mode dial on **P**, switch on. If it is not found,
-   the installer tells you to switch on while holding **PLAYBACK + AF/AE LOCK + RIGHT arrow** (Panasonic's service
-   start; it ends when you switch off).
-   *You see:* the installer prints model, region, firmware version, battery. If something is not right it says what
-   and how to fix it, and nothing has been changed.
-3. **Calibration copy.** The installer reads (does not change) the camera's factory calibration and keeps it in
-   `installer/backups/`. Keep that file private.
-4. **Card for update 1.** Put the card in the computer. The installer finds it, checks it, moves other files in its
-   top folder into `GX80HOLD`, copies the firmware file and checks the copy. Eject the card, put it in the camera.
-5. **Update 1.** Battery out for 10 seconds and back in, switch on, press **PLAYBACK**.
-   *You see on the camera:* a question whether to update the firmware. Do not answer yet. The installer explains what
-   happens; type `UPDATE`; then choose **Yes** on the camera. A progress bar fills, the camera restarts by itself.
+1. **Connect.** Plug the USB cable into the camera and straight into the computer (not a hub) and turn the mode dial to
+   **P**. If you already did the [region unlock](region-unlock.md), just switch the camera on normally. Otherwise, start
+   it in temporary service mode (hold **PLAYBACK + AF/AE LOCK + RIGHT arrow** while switching on – the installer also
+   reminds you if it cannot see the camera). It then reads the model, firmware and battery and shows them at the bottom;
+   if something is not right it says what and how to fix it, and nothing has been changed.
+2. **Back up.** The installer reads (does not change) the camera's factory calibration and keeps a copy on your
+   computer. It takes a few seconds. Keep that file private.
+3. **Update 1.** It asks for Panasonic's firmware file if it has not found it (drop it on the window or choose it) and
+   builds the update files from it (about half a minute). Then it asks for the SD card in the computer: **you choose
+   the card from a list** (name, size, free space and number of photos are shown, so that no other disk can be picked
+   by mistake). It prepares the card, checks it again after unmounting and mounting it, and ejects it. Put it back in
+   the camera, take the battery out for 10 seconds, switch on and press **PLAYBACK**: the camera asks whether to
+   update the firmware. **Do not answer it yet.** Tick the box, press **Start the update**, and only then choose
+   **Yes** on the camera. A progress bar fills and the camera restarts by itself.
    **Do not touch anything until it has restarted.**
-6. **Card for update 2** and **update 2**, the same way (this one needs no USB cable; the installer tells you when to
-   unplug it).
-7. **Final check.** Battery out and in once more; the installer checks everything.
-8. **Card clean-up.** The installer removes its temporary files from the card, and can put NOVA on it.
-9. **Region / video restrictions (optional, by hand).** If your camera still has its regional video restrictions
-   (the developer's camera has none), follow the service-menu procedure in [region-unlock.md](region-unlock.md),
-   written by the project owner. The camera and NOVA also work without it, with your region's restrictions.
+4. **Update 2.** The same way. This one needs no USB cable during the update; the installer tells you when to unplug.
+5. **Finish.** One last restart of the camera; the installer checks everything, puts NOVA on the card and tells you
+   what to do next.
 
-**How to check it worked:** the last line says **DONE**. Later you can run `python3 -m gx80inst verify` at any time;
-it only reads the camera.
+**How to check it worked:** the last screen says **All done**, with a green tick on every stage.
 
-**If anything goes wrong**, the installer stops, shows a **WHAT TO DO NOW** screen and ends with one line saying
-what happened and what to do next. If you close the window or pull the cable, just start it again: it remembers where
-it stopped and looks at the camera before doing anything. It never updates an already-installed camera again, and it
-refuses to run twice at the same time.
+**If anything goes wrong**, the installer stops and says what happened and what to do next. If you close the window
+or pull the cable, just start it again: it looks at the camera before doing anything. It never updates an
+already-installed camera again, and it refuses to run twice at the same time. If the camera is already installed but
+the card is not finished (for example NOVA is not on it yet), starting the installer again finishes what is left.
 
-**Send the log file** (path on the last line, folder `installer/logs/`) when you ask for help.
+**Send the log file** when you ask for help: the last screen has **Open the log folder**. Logs, the calibration
+copy and the files built for the update are kept in your user folder (Windows: `%LOCALAPPDATA%\NOVA Installer`;
+macOS: `~/Library/Application Support/NOVA Installer`; Linux: `~/.local/share/nova-installer`).
 
-### Advanced (optional)
-```
-python3 -m gx80inst selftest                 check the computer
-python3 -m gx80inst check                    read-only camera check
-python3 -m gx80inst install --dry-run        rehearsal with a simulated camera; nothing is changed
-python3 -m gx80inst verify                   read-only: is the project firmware installed?
-```
-Exit codes: 0 done, 1 a check failed, 2 could not start, 3 camera not supported, 4 a write failed part-way,
-5 stopped by you.
+### Region unlock (strongly recommended)
+If your camera has not been region-unlocked yet (mine was already unlocked), follow [region-unlock.md](region-unlock.md).
+Doing it once keeps the `04da:2370` USB interface available on every normal boot (making installation, troubleshooting,
+and NOVA Webcam much easier) and unlocks 30p/60p on PAL bodies. The camera and NOVA still work without it if you use
+the temporary service-mode combo whenever you need USB access.
+
+---
+
+## Removing NOVA
+
+Open the installer and press **Remove NOVA** on the first screen. It puts Panasonic's own firmware back, so that the
+camera is exactly as Panasonic made it and accepts Panasonic's own update files again.
+
+- It writes a copy of Panasonic's firmware of **the same version** (1.2 stays 1.2, 1.3 stays 1.3) in **one** firmware
+  update. It is the same kind of update as in the installation, with the same power-loss risk and the same screens:
+  connect, prepare the card, update, check.
+- It needs the same things as installing: a full battery, the SD card and Panasonic's firmware file for your version.
+- If the camera already has Panasonic's firmware, it says so and changes nothing.
+- It does **not** go from 1.3 back to 1.2. The camera's own update code refuses a firmware that is not newer than the
+  one installed (found by reading and emulating that code; not tried on a camera).
+- Your photos, settings and the calibration copy are not touched. NOVA's files on the card are moved to a `GX80HOLD`
+  folder, not deleted.
+
+To only switch NOVA off for now, you do not need this: take the card out, or delete or rename `GX80LDR.BIN` on it.
 
 ---
 
@@ -136,41 +178,37 @@ Exit codes: 0 done, 1 a check failed, 2 could not start, 3 camera not supported,
 
 | | Status |
 |---|---|
-| Firmware 1.2, region EG | the same two updates were done on the developer's camera |
-| Firmware 1.3 | only on a computer: the 1.3 files were rebuilt identically, contain exactly the intended changes, and the camera's own 1.3 update code, run in an emulator, accepts them only with the project key. **Never on a camera.** |
-| Regions other than EG, GX85 and GX7 Mark II | never; the same firmware serves all of them according to Panasonic's service manual |
-| The installer on Linux | automatic tests; never with a camera |
-| The installer on Windows | automatic tests run with Windows Python on a Windows-compatibility layer (Wine), not on real Windows; never with a camera |
-| The installer on macOS | never run on a Mac |
+| Firmware 1.2, Lumix GX80 (region EG) | installed from Panasonic's stock firmware, all NOVA features tested from the card, and removed back to stock several times on my GX80 |
+| Firmware 1.3, Lumix GX80 (region EG) | updated to Panasonic's official 1.3, installed NOVA, all NOVA features tested from the card, and ran **Remove NOVA** back to stock 1.3 on my GX80 |
+| Update files built on your computer | rebuilt from Panasonic's file and compared byte for byte with the files I flashed on my GX80: identical for both 1.2 and 1.3 (the installer builds them locally and verifies them before use) |
+| Regions other than EG, GX85 and GX7 Mark II | not tested by me yet; according to Panasonic's service manual the same firmware serves all of them |
+| The installer on Linux | full installation, card steps and Remove NOVA on my GX80 (1.2 and 1.3) |
+| The installer on Windows | full installation tested on Windows with my GX80 |
+| The installer on macOS | built, but I don't own a Mac to test it on yet |
 
 ### First run on your camera: what to watch
-- At the camera check: model, region and firmware are printed and there is no PROBLEM line.
+- At the camera check: model, region and firmware are shown and there is no problem message.
 - At each update: the camera asks to update **after you press PLAYBACK**; if it does not, stop (nothing was changed).
 - During the bar: it fills completely and the camera restarts by itself. If it stops early or shows an error, leave
   the camera until nothing moves, then tell the installer what you saw.
-- Firmware 1.3: you are among the first. Go slowly; read every message.
-- Region other than EG: check afterwards that the camera's video menus offer the same modes as before.
-
----
-
-## Undoing it
-
-- **Turning NOVA off:** take the card out, or delete or rename `GX80LDR.BIN` on it. The camera then starts without
-  running anything from the card.
-- **Going back to Panasonic's firmware:** after installation the camera refuses Panasonic's own update files. A
-  project-signed copy of Panasonic's original firmware exists for each version, installed like an update. In the
-  emulator the camera accepts it, and afterwards it would accept Panasonic's files again. **This has never been done
-  on a camera** and has the same power-loss risk. Ask the project before trying it.
-- Your settings and calibration go through the update like with Panasonic's own updates (on the developer's camera
-  they were intact). The calibration copy from step 3 is kept; there is no tested tool to write it back.
+- Before shooting, check **white balance**: a preset such as Incandescent left on from an earlier shot gives a strong
+  colour cast that has nothing to do with NOVA's film looks.
+- Region other than EG, or a Mac: you are among the first. Go slowly; read every message.
 
 ---
 
 ## After installing
 
-1. Put the NOVA files on the SD card: let the installer do it at the end, or follow [Using NOVA](using-nova.md#installing-nova-on-the-card).
-   **Use the NOVA release for your firmware version** (1.2 or 1.3); the installer refuses a release built for the
-   other version.
-2. Put the card in the camera and switch on. NOVA starts from the card.
+1. NOVA is already on the card: the installer puts the NOVA release it carries on the card at the end (it works on
+   firmware 1.2 and 1.3). Take the card out of the computer (the installer has already ejected it safely) and put it in
+   the camera. To copy the files by hand instead, see [Using NOVA](using-nova.md).
+2. Switch on. NOVA starts from the card.
 3. **Updating NOVA means replacing those files on the card** with the files of a newer release. You never need this
    installer again for that.
+
+---
+
+## For developers
+
+How the installer is built, how to rebuild it, the protocol between the app and its engine and the safety rules:
+[developer/INSTALLER.md](../developer/INSTALLER.md).

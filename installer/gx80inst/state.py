@@ -15,7 +15,10 @@ from . import EXIT_START, InstallerError, paths
 
 def state_dir() -> Path:
     env = os.environ.get("GX80_STATEDIR")
-    return Path(env) if env else paths.INSTALLER_DIR / "state"
+    if env:
+        return Path(env)
+    d = paths.data_dir()
+    return d / "state" if d else paths.INSTALLER_DIR / "state"
 
 
 def _alive(pid: int) -> bool:

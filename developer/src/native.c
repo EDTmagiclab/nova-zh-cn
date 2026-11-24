@@ -162,6 +162,12 @@ int cinelike_enable(void)
 {
     static const u8 ORDER[10] = { 0, 1, 2, 3, 4, 5, 6, 8, 9, 7 };  /* Panasonic order: Cinelike D/V before Custom */
     if (cine_on) return 0;
+    /* b20 (D.26): a reference still pointing into NOVA's memory is a leftover of an earlier NOVA (b17/b18 after a
+     * power-switch restart: their journal could overflow) -> put the stock list back before checking */
+    for (int i = 0; i < 40; i++) { u32 v = p_peek32(DESC_REF[i]); if (v >= 0x7d0000u && v < 0x920000u) p_poke32(DESC_REF[i], STYLE_LIST_ORIG); }
+    { u32 v = p_peek32(LIVE_MODE + 0x48); if (v >= 0x7d0000u && v < 0x920000u) p_poke32(LIVE_MODE + 0x48, STYLE_LIST_ORIG); }
+    for (int i = 0; i < 8; i++) { u32 v = p_peek32(MENU_REF_CODE[i]), o = MENU_LIST_ORIG; if (v >= 0x7d0000u && v < 0x920000u) p_code_patch(MENU_REF_CODE[i], (const u8 *)&o, 4); }
+    for (int i = 0; i < 5; i++) { u32 v = p_peek32(MENU_REF_DATA[i]); if (v >= 0x7d0000u && v < 0x920000u) p_poke32(MENU_REF_DATA[i], MENU_LIST_ORIG); }
     /* 1. check everything before changing anything */
     for (u32 i = 0; i < 9; i++) if (p_peek16(STYLE_LIST_ORIG + 2 * i) != (i < 8 ? i : 0xffff)) return -1;
     for (u32 i = 0; i < 9; i++) {                               /* original menu list: values 0..7, type 1, no sub */

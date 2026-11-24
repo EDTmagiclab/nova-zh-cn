@@ -2,6 +2,7 @@
 card discovery on Windows (drive letters), macOS (/Volumes) and Linux (/media, /run/media), case-insensitive names,
 spaces and non-ASCII characters in paths, Windows path strings, read-only and full cards, libusb lookup."""
 import hashlib
+import json
 import os
 import shutil
 import unittest
@@ -10,7 +11,7 @@ from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 from helpers import P12, P13, REPO, T, fake_profile, fresh, isolate_state, paths, quiet_ui, tree
-from gx80inst import EXIT_ABORTED, EXIT_START, EXIT_VERIFY, InstallerError, usbshim
+from gx80inst import EXIT_ABORTED, EXIT_START, EXIT_VERIFY, EXIT_WRITE, InstallerError, usbshim
 from gx80inst import card as cardmod
 
 isolate_state()
@@ -199,7 +200,7 @@ class TestLibusbLookup(unittest.TestCase):
 
     def test_usb_hints_cover_platform_errors(self):
         from gx80inst.camera import usb_hint
-        self.assertIn("udev", usb_hint("libusb -3 (access denied)"))
+        self.assertIn("allow USB access", usb_hint("libusb -3 (access denied)"))
         self.assertIn("Zadig", usb_hint("libusb -12"))
         self.assertIn("service-mode", usb_hint("expected exactly one 04da:2370 device, found 0"))
 
@@ -223,8 +224,221 @@ class TestNovaReleaseVersion(unittest.TestCase):
             cardmod.nova_release_matches(P13, z)
         self.assertIn("firmware 1.3", str(cm.exception))
 
+    def test_dispatcher_release_both_firmwares(self):
+        z = self.make_zip({"version": "1.0.0-rc.1", "firmware": ["1.2", "1.3"]})
+        cardmod.nova_release_matches(P12, z)
+        cardmod.nova_release_matches(P13, z)
+
+    def test_shipped_release_is_a_dispatcher_release(self):
+        import json
+        from gx80inst import paths
+        z = paths.bundled_nova()
+        self.assertIsNotNone(z, "no NOVA release in data/nova/")
+        with zipfile.ZipFile(z) as f:
+            m = json.loads(f.read("NOVA-MANIFEST.json"))
+            names = set(f.namelist())
+        self.assertTrue({"GX80LDR.BIN", "NOVA12.BIN", "NOVA13.BIN"} <= names)
+        cardmod.nova_release_matches(P12, z)
+        cardmod.nova_release_matches(P13, z)
+
     def test_tagged_v13_release(self):
         z = self.make_zip({"version": "1.0.0", "firmware": "1.3"})
         cardmod.nova_release_matches(P13, z)
         with self.assertRaises(InstallerError):
             cardmod.nova_release_matches(P12, z)
+
+
+class TestMountRemovables(unittest.TestCase):
+    """Linux: an unmounted camera card is found in `lsblk -J` output and mounted by the installer."""
+    LSBLK = json.dumps({"blockdevices": [
+        {"name": "/dev/nvme0n1", "path": "/dev/nvme0n1", "rm": False, "fstype": None, "type": "disk", "children": [
+            {"name": "/dev/nvme0n1p1", "path": "/dev/nvme0n1p1", "rm": False, "fstype": "vfat", "mountpoint": "/boot"}]},
+        {"name": "/dev/sda", "path": "/dev/sda", "rm": True, "fstype": None, "type": "disk", "children": [
+            {"name": "/dev/sda1", "path": "/dev/sda1", "rm": True, "fstype": "exfat", "mountpoint": None}]},
+        {"name": "/dev/sdb", "path": "/dev/sdb", "rm": "1", "fstype": "vfat", "mountpoints": ["/run/media/u/OTHER"]},
+        {"name": "/dev/sdc", "path": "/dev/sdc", "rm": True, "fstype": "ntfs", "mountpoint": None},
+    ]})
+
+    def test_only_unmounted_removable_fat_volumes_are_picked(self):
+        from gx80inst import card as cardmod
+        self.assertEqual(cardmod.unmounted_removables(self.LSBLK), ["/dev/sda1"])
+
+    def test_garbage_input_is_harmless(self):
+        from gx80inst import card as cardmod
+        self.assertEqual(cardmod.unmounted_removables("not json"), [])
+        self.assertEqual(cardmod.unmounted_removables("{}"), [])
+
+    def test_mounts_with_udisksctl_and_only_on_linux(self):
+        from unittest import mock
+        from gx80inst import card as cardmod
+        calls = []
+
+        class R:
+            def __init__(self, out="", rc=0):
+                self.stdout, self.returncode = out, rc
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            return R(self.LSBLK) if cmd[0] == "lsblk" else R("Mounted /dev/sda1", 0)
+
+        with mock.patch("platform.system", return_value="Linux"):
+            got = cardmod.mount_removables(run=run, which=lambda n: "/usr/bin/" + n)
+        self.assertEqual(got, ["/dev/sda1"])
+        self.assertIn(["udisksctl", "mount", "-b", "/dev/sda1", "--no-user-interaction"], calls)
+        with mock.patch("platform.system", return_value="Windows"):
+            self.assertEqual(cardmod.mount_removables(run=run, which=lambda n: "x"), [])
+        with mock.patch("platform.system", return_value="Linux"):
+            self.assertEqual(cardmod.mount_removables(run=run, which=lambda n: None), [], "no udisksctl: do nothing")
+
+
+class TestCardChoice(unittest.TestCase):
+    """What the user sees to pick the camera's card, and which volumes are never offered."""
+
+    def make_card(self, name, photos=3):
+        base = fresh("cardchoice") / name
+        (base / "DCIM" / "100_PANA").mkdir(parents=True)
+        for i in range(photos):
+            (base / "DCIM" / "100_PANA" / f"P10000{i}.JPG").write_bytes(b"x" * 100)
+        (base / "DCIM" / ".hidden").write_bytes(b"x")
+        return base
+
+    def test_describe_counts_photos_and_names_the_volume(self):
+        card = self.make_card("LUMIX", photos=3)
+        info = cardmod.describe_card(card, system="Linux", mounts_text=f"/dev/sda1 {card} exfat rw 0 0\n")
+        self.assertEqual((info["name"], info["photos"], info["fs"]), ("LUMIX", 3, "exfat"))
+        line = cardmod.card_label(info)
+        for part in ("LUMIX", "3 photos", "exfat", str(card)):
+            self.assertIn(part, line)
+        one = self.make_card("ONE", photos=1)
+        self.assertIn("1 photo ", cardmod.card_label(cardmod.describe_card(one, system="Linux", mounts_text="")))
+
+    def test_disks_with_ordinary_file_systems_are_never_offered(self):
+        sd, disk = self.make_card("LUMIX"), self.make_card("DATA")
+        mounts = f"/dev/sda1 {sd} exfat rw 0 0\n/dev/nvme0n1p5 {disk} ntfs3 rw 0 0\n"
+        got = cardmod.candidate_cards(lambda: [sd, disk], system="Linux", mounts_text=mounts)
+        self.assertEqual([i["path"] for i in got], [str(sd)])
+
+    def test_a_volume_whose_file_system_is_unknown_is_still_offered(self):
+        sd = self.make_card("LUMIX")
+        got = cardmod.candidate_cards(lambda: [sd], system="Linux", mounts_text="")
+        self.assertEqual(len(got), 1)
+
+    def test_space_in_the_mount_point_is_decoded(self):
+        card = self.make_card("MY CARD")
+        text = f"/dev/sda1 {str(card).replace(' ', chr(92) + '040')} vfat rw 0 0\n"
+        self.assertEqual(cardmod.filesystem_of(card, "Linux", text), "vfat")
+
+
+class TestSettleCard(unittest.TestCase):
+    """The card is flushed, mounted again and CHECKED, so that a write that never reached it is caught (2026-11-23:
+    the rename of GX80LDR.BIN was lost and the camera's loader could not find the file)."""
+
+    class R:
+        def __init__(self, out="", rc=0):
+            self.stdout, self.returncode = out, rc
+
+    def setup_card(self, files=None, leftover=False):
+        base = fresh("settle")
+        post = base / "after-remount"
+        post.mkdir(parents=True)
+        (post / "DCIM").mkdir()
+        files = files or {"GX80LDR.BIN": b"payload", "GX80_V12.bin": b"package"}
+        for n, d in files.items():
+            (post / (n + ".novatmp" if leftover else n)).write_bytes(d)
+        expected = [(n, hashlib.sha256(d).hexdigest()) for n, d in files.items()]
+        card = base / "card"
+        card.mkdir()
+        return card, post, expected
+
+    def runner(self, post, card, fstype="exfat", target=None, unmount_rc=0, calls=None):
+        calls = calls if calls is not None else []
+
+        def run(cmd, **kw):
+            calls.append(cmd)
+            if cmd[0] == "findmnt":
+                return self.R(f'SOURCE="/dev/sdz1" TARGET="{target or card}" FSTYPE="{fstype}"')
+            if cmd[0] == "lsblk":
+                return self.R("sdz")
+            if cmd[:2] == ["udisksctl", "unmount"]:
+                return self.R("", unmount_rc)
+            if cmd[:2] == ["udisksctl", "mount"]:
+                return self.R(f"Mounted /dev/sdz1 at {post}.")
+            return self.R("")
+        return run, calls
+
+    def settle(self, card, expected, run, system="Linux"):
+        return cardmod.settle_card(card, expected, quiet_ui([]), run=run, which=lambda n: "/usr/bin/" + n, system=system)
+
+    def test_files_present_after_remount_then_the_card_is_ejected(self):
+        card, post, expected = self.setup_card()
+        run, calls = self.runner(post, card)
+        self.assertEqual(self.settle(card, expected, run), "ejected")
+        verbs = [c[1] for c in calls if c[0] == "udisksctl"]
+        self.assertEqual(verbs, ["unmount", "mount", "unmount", "power-off"])
+        self.assertIn(["udisksctl", "power-off", "-b", "/dev/sdz", "--no-user-interaction"], calls)
+
+    def test_a_rename_that_never_reached_the_card_is_caught(self):
+        card, post, expected = self.setup_card(leftover=True)         # only 'GX80LDR.BIN.novatmp' is there
+        run, _ = self.runner(post, card)
+        with self.assertRaises(InstallerError) as cm:
+            self.settle(card, expected, run)
+        self.assertEqual(cm.exception.code, EXIT_WRITE)
+        self.assertIn("not on the card", str(cm.exception))
+        self.assertIn("leftover", str(cm.exception))
+
+    def test_a_changed_file_is_caught(self):
+        card, post, expected = self.setup_card()
+        (post / "GX80LDR.BIN").write_bytes(b"other")
+        run, _ = self.runner(post, card)
+        with self.assertRaises(InstallerError):
+            self.settle(card, expected, run)
+
+    def test_a_volume_that_is_not_a_card_is_never_unmounted(self):
+        for fstype in ("ntfs", "ext4", "btrfs"):
+            card, post, expected = self.setup_card()
+            run, calls = self.runner(post, card, fstype=fstype)
+            self.assertEqual(self.settle(card, expected, run), "synced", fstype)
+            self.assertFalse([c for c in calls if c[0] == "udisksctl"], f"{fstype}: nothing may be unmounted")
+
+    def test_a_folder_inside_a_volume_is_never_unmounted(self):
+        card, post, expected = self.setup_card()
+        run, calls = self.runner(post, card, target="/home")          # the card path is not the mount point
+        self.assertEqual(self.settle(card, expected, run), "synced")
+        self.assertFalse([c for c in calls if c[0] == "udisksctl"])
+
+    def test_a_busy_card_is_only_synced(self):
+        card, post, expected = self.setup_card()
+        run, calls = self.runner(post, card, unmount_rc=1)
+        self.assertEqual(self.settle(card, expected, run), "synced")
+        self.assertFalse([c for c in calls if c[:2] == ["udisksctl", "power-off"]])
+
+    def test_macos_ejects_with_diskutil(self):
+        card, post, expected = self.setup_card()
+        calls = []
+        run = lambda cmd, **kw: (calls.append(cmd), self.R("", 0))[1]
+        self.assertEqual(self.settle(card, expected, run, system="Darwin"), "ejected")
+        self.assertEqual(calls[0][:2], ["diskutil", "eject"])
+
+    def test_verify_card_files_reports_each_problem_in_plain_words(self):
+        card, post, expected = self.setup_card(leftover=True)
+        probs = cardmod.verify_card_files(post, expected)
+        self.assertEqual(len(probs), 4, probs)                        # 2 files missing + 2 leftovers
+
+
+class TestLoaderTestCard(unittest.TestCase):
+    """Purpose 'loader-test': repair the card for the camera's SD loader."""
+
+    def test_writes_only_the_test_file_and_parks_a_leftover(self):
+        card = fresh("loadertest") / "CARD"
+        (card / "DCIM").mkdir(parents=True)
+        (card / "GX80LDR.BIN.novatmp").write_bytes(b"x" * 24)
+        (card / "NOTES.TXT").write_bytes(b"keep me")
+        ui = quiet_ui([])
+        with mock.patch.object(cardmod, "settle_card", lambda *a, **k: "synced"):
+            cardmod.prepare(T, P12, card, "loader-test", ui, confirm=False)
+        names = sorted(p.name for p in card.iterdir() if p.is_file())
+        self.assertEqual(names, ["GX80LDR.BIN", "NOTES.TXT"], "other files stay where they are")
+        self.assertEqual((card / "GX80LDR.BIN").read_bytes(), cardmod.test_payload(P12))
+        hold = list((card / "GX80HOLD").iterdir())
+        self.assertEqual(len(hold), 1)
+        self.assertEqual([p.name for p in hold[0].iterdir()], ["GX80LDR.BIN.novatmp"])

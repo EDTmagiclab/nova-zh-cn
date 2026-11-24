@@ -19,6 +19,7 @@ cd "$(dirname "$0")"; BASE=${1:-0x80c000}; SDK=${SDK:-sdk}
 FW=${FW:-12}
 if [ "$FW" = 13 ] && [ -z "$NOVA_GEN13" ]; then
   PY=${PY:-python3}
+  $PY tools/mksites.py . > src/unhook_tab.inc.new 2>/dev/null && mv src/unhook_tab.inc.new src/unhook_tab.inc || { echo "mksites refused"; rm -f src/unhook_tab.inc.new; exit 2; }
   mkdir -p out/v13 out/v13/test
   $PY tools/port13/mkv13.py "$PWD" "$PWD/out/v13/tree" || { echo "FW=13: mkv13 refused (unverified address / literal): NO v1.3 BUILD"; exit 2; }
   ( cd out/v13/tree && NOVA_GEN13=1 FW=13 SDK=sdk13 sh build.sh "$@" )
@@ -28,6 +29,11 @@ if [ "$FW" = 13 ] && [ -z "$NOVA_GEN13" ]; then
   echo "FW=13: out/v13/ (release) and out/v13/test (test flavour); rewrite log out/v13/V13_REWRITE.tsv"
   exit 0
 fi
+# warm-restart unhook table (both firmware versions) generated from the sources when decrypted firmware images are present
+if [ -z "$NOVA_GEN13" ] && [ -f "${GX80_ROOT:-..}/decrypted_v12/program.plaintext.bin" ] && [ -f "${GX80_ROOT:-..}/decrypted_v13/program.plaintext.bin" ]; then
+  PY=${PY:-python3}
+  $PY tools/mksites.py . > src/unhook_tab.inc.new 2>/dev/null || { echo "mksites refused: see $PY tools/mksites.py ."; rm -f src/unhook_tab.inc.new; exit 2; }
+  mv src/unhook_tab.inc.new src/unhook_tab.inc; fi
 FWDEF="-DNOVA_FW=$FW"; mkdir -p out out/test
 CF="--target=armv7a-none-eabi -mthumb -mcpu=cortex-a7 -mfloat-abi=soft -O3 -ffreestanding -fno-builtin -nostdlib -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-pic -mno-unaligned-access -ffunction-sections -fdata-sections -I$SDK -Isrc -Wall -Wno-misleading-indentation -Wno-parentheses -Wno-unused-function $FWDEF"
 # S9 (build 3): the S9-style menu (s9menu + natmenu, built -Os) is always in; theme2 keeps its full 120 KiB pool in FAR.
@@ -59,7 +65,7 @@ FLAVOUR=${FLAVOUR:-both}
 # card dispatcher (port13): CARD=1 ./build.sh -> out/card/GX80LDR.BIN (dispatcher) + NOVA12.BIN + NOVA13.BIN (both builds)
 if [ -n "$CARD" ]; then
   T=$(mktemp -d -p .); mkdir -p out/card
-  clang $CF -Os -c src/fwdisp.c -o $T/fwdisp.o && ld.lld -T fwdisp.ld $T/fwdisp.o -o $T/fwdisp.elf
+  clang $CF -Oz -c src/fwdisp.c -o $T/fwdisp.o && ld.lld -T fwdisp.ld $T/fwdisp.o -o $T/fwdisp.elf
   llvm-objcopy -O binary $T/fwdisp.elf out/card/GX80LDR.BIN; llvm-nm $T/fwdisp.elf | sort > out/card/fwdisp.sym; rm -rf $T
   [ -f out/v13/GX80LDR_nova.BIN ] || FW=13 sh build.sh "$@"
   cp out/GX80LDR_nova.BIN out/card/NOVA12.BIN; cp out/v13/GX80LDR_nova.BIN out/card/NOVA13.BIN

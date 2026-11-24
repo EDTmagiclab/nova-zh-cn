@@ -87,6 +87,17 @@ interface and S9 options, My Menu, Cinelike D / V, ALC off, EC in M, camera menu
 go through the same functions and precondition checks as a manual switch-on; refused ones stay off with a note.
 Not re-applied: stills grain (its hooks still wait for a film load or a Grain change by hand).
 
+## Installer and firmware 1.3 on hardware (23-24 November 2026)
+
+- The installer became a native app (Avalonia) over the Python engine; see [../INSTALLER.md](../INSTALLER.md).
+- First real run from stock 1.2: found a missing `nova_card.py` in the package, the unreliable slow calibration read
+  (replaced by the RAM copy at `0x49000`) and a last file left as `*.novatmp` (fsync of the directory, unmount/mount/re-hash).
+- Windows run on 1.2 worked. Remove NOVA tested on 1.2 and 1.3 (same-version `identical` package, header +1).
+- Firmware 1.3: Panasonic's official 1.2 to 1.3 update, then installer, NOVA13 start-up and a film look (Gold 200) on the
+  camera. The first photo looked off only because white balance was on *Incandescent*.
+- The updater rejects a package whose header version is not newer than the installed one (`0x80000064`); this is why all
+  project packages carry header +1.
+
 ## Build 4 (20 November 2026, night) — what changed
 
 Emulation and PC simulator only; nothing here has run on the camera yet. Snapshot `out/b4/`, card files `out/card_b4/`.

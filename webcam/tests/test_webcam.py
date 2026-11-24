@@ -1,0 +1,444 @@
+"""Offline tests for NOVA Webcam (engine). Never touches the real camera: only gx80cam's `test` source, fakes and mocks.
+
+Run (needs numpy and Pillow):  python -m unittest discover -s webcamapp/tests -v
+"""
+from __future__ import annotations
+
+import http.client
+import io
+import os
+import queue
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+APP = Path(__file__).resolve().parent.parent / "engine"
+sys.path.insert(0, str(APP))
+sys.dont_write_bytecode = True
+
+from gx80webcam import checks, core, helptext, paths  # noqa: E402
+
+gx80cam = core.gx80cam
+WORK = Path(tempfile.gettempdir()) / "nova_webcam_tests"
+
+
+def tmpdir():
+    WORK.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(dir=WORK, prefix="webcam_test_")
+
+
+class FakeOut(core.Output):
+    name = "fake"
+
+    def __init__(self, delay=0.0):
+        self.frames, self.closed, self.delay = [], False, delay
+
+    def write(self, fr):
+        if self.delay:
+            time.sleep(self.delay)
+        self.frames.append(fr)
+
+    def close(self):
+        self.closed = True
+
+
+def drain(q):
+    out = []
+    try:
+        while True:
+            out.append(q.get_nowait())
+    except queue.Empty:
+        return out
+
+
+def wait_for(cond, timeout=10.0):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if cond():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+class TestEngineImport(unittest.TestCase):
+    def test_engine_is_the_real_module(self):
+        self.assertEqual(Path(gx80cam.__file__).resolve(), (paths.ENGINE_DIR / "gx80cam.py").resolve())
+
+    def test_resolutions_from_engine(self):
+        self.assertEqual(core.resolutions(), list(gx80cam.USB_SIZES))
+        self.assertEqual(core.default_resolution(), gx80cam.USB_SIZE_DEFAULT)
+        self.assertIn(core.default_resolution(), core.resolutions())
+
+    def test_engine_args(self):
+        a = core.engine_args("1920x1080")
+        self.assertEqual((a.source, a.start, a.res, a.stop_on_exit), ("usb", "mjpeg", "1920x1080", True))
+        t = core.engine_args("320x240", test=True)
+        self.assertEqual((t.source, t.width, t.height), ("test", 320, 240))
+
+
+class TestEngineThread(unittest.TestCase):
+    def test_start_stop_frames_reach_sink(self):
+        fake = FakeOut()
+        plan = core.OutputPlan("fake", http=False)
+        ev = queue.Queue()
+        eng = core.Engine("320x240", test=True, plan=plan, events=ev, factories={"fake": lambda: fake})
+        eng.start()
+        self.assertTrue(wait_for(lambda: len(fake.frames) >= 5))
+        self.assertTrue(eng.running)
+        fr, n, fps, size = eng.snapshot()
+        self.assertEqual(size, (320, 240))
+        self.assertEqual(fr.fmt, "jpeg")
+        self.assertTrue(eng.stop(5))
+        self.assertFalse(eng.running)
+        self.assertTrue(fake.closed)
+        kinds = [k for k, _ in drain(ev)]
+        self.assertIn("started", kinds)
+        self.assertEqual(kinds[-1], "stopped")
+        self.assertNotIn("error", kinds)
+
+    def test_source_closed_on_stop(self):
+        closed = threading.Event()
+        real = gx80cam.make_source
+
+        def opener(args):
+            src = real(args)
+            orig = src.close
+            src.close = lambda: (closed.set(), orig())
+            return src
+        eng = core.Engine("320x240", test=True, plan=core.OutputPlan(None, http=False), opener=opener)
+        eng.start()
+        self.assertTrue(wait_for(lambda: eng.frames >= 2))
+        eng.stop(5)
+        self.assertTrue(closed.is_set())
+
+    def test_missing_primary_is_a_warning_not_an_error(self):
+        ev = queue.Queue()
+        plan = core.OutputPlan(None, http=False, why_no_primary="v4l2loopback not set up")
+        eng = core.Engine("320x240", test=True, plan=plan, events=ev)
+        eng.start()
+        self.assertTrue(wait_for(lambda: eng.frames >= 2))
+        eng.stop(5)
+        evs = drain(ev)
+        self.assertTrue(any(k == "warn" and "v4l2loopback" in p for k, p in evs))
+
+    def test_refused_start_has_no_offer(self):
+        ev = queue.Queue()
+        with mock.patch.object(gx80cam, "make_source",
+                               side_effect=SystemExit("camera refused start: error -3 (see usbcam.h UCAM_E_*)")):
+            eng = core.Engine("1920x1080", test=True, plan=core.OutputPlan(None, http=False), events=ev)
+            eng.start()
+            self.assertTrue(eng.stop(5))
+        evs = drain(ev)
+        errs = [p for k, p in evs if k == "error"]
+        self.assertEqual(len(errs), 1)
+        self.assertEqual(errs[0].kind, "refused")
+        self.assertIsNone(errs[0].offer_res)                 # b25: 1080p only
+        self.assertEqual(evs[-1][0], "stopped")
+
+    def test_output_failure_mid_stream_is_dropped(self):
+        class Bad(core.Output):
+            name = "bad"
+
+            def write(self, fr):
+                raise OSError("device gone")
+        ev = queue.Queue()
+        eng = core.Engine("320x240", test=True, plan=core.OutputPlan("bad", http=False), events=ev,
+                          factories={"bad": Bad})
+        eng.start()
+        self.assertTrue(wait_for(lambda: eng.frames >= 3))
+        eng.stop(5)
+        self.assertTrue(any(k == "warn" and "device gone" in p for k, p in drain(ev)))
+
+
+class TestUsbHelpers(unittest.TestCase):
+    def test_open_source_releases_handle_on_failure(self):
+        class FakeU:
+            closed = False
+
+            def close(self):
+                FakeU.closed = True
+
+        class FakeUsbSource:
+            def __init__(self, args):
+                self.u = FakeU()
+                self.u.h = 1234
+                self.u.iface = 0
+                raise SystemExit("camera refused start: error -3")
+        with mock.patch.object(gx80cam, "UsbSource", FakeUsbSource), mock.patch.object(paths, "install_usbshim"):
+            with self.assertRaises(SystemExit):
+                core.open_source(core.engine_args("1920x1080"))
+        self.assertTrue(FakeU.closed)
+
+    def test_close_libusb_after_failed_claim(self):
+        calls = []
+
+        class L:
+            def libusb_close(self, h):
+                calls.append(("close", h))
+
+        class U:                                            # no 'iface': claim failed
+            def __init__(self):
+                self.L, self.h = L(), 99
+
+            def close(self):
+                calls.append(("u.close", self.h))
+        core._close_libusb(U())
+        self.assertEqual(calls, [("close", 99), ("u.close", None)])
+
+    def test_interruptible_ring(self):
+        class Ring:
+            n = 0
+
+            def hdr(self):
+                Ring.n += 1
+                return "hdr"
+        src = type("S", (), {})()
+        src.ring = Ring()
+        stop = threading.Event()
+        core.make_interruptible(src, stop)
+        self.assertEqual(src.ring.hdr(), "hdr")
+        stop.set()
+        with self.assertRaises(core.Interrupted):
+            src.ring.hdr()
+        self.assertEqual(src.ring.hdr(), "hdr")              # close() can still talk to the camera
+
+
+class TestExplain(unittest.TestCase):
+    def test_refused_has_no_offer(self):
+        p = helptext.explain(SystemExit("camera refused start: error -1"), "1920x1080")
+        self.assertEqual((p.kind, p.offer_res), ("refused", None))
+
+    def test_not_found_windows_mentions_zadig(self):
+        e = gx80cam.UsbError("camera 04da:2370 not found (or no permission: udev rule / plugdev)")
+        p = helptext.explain(e, platform="win32")
+        self.assertEqual(p.kind, "not_found")
+        self.assertIn("Zadig", p.text)
+        self.assertIn("WinUSB", p.text)
+
+    def test_not_found_linux_permission(self):
+        e = gx80cam.UsbError("camera 04da:2370 not found (or no permission: udev rule / plugdev)")
+        p = helptext.explain(e, platform="linux", usb_state="no_permission")
+        self.assertEqual(p.kind, "no_permission")
+        self.assertIn("60-gx80-service.rules", p.text)
+
+    def test_claim_and_nova(self):
+        self.assertEqual(helptext.explain(gx80cam.UsbError("claim_interface: libusb -6 (x)")).kind, "claim")
+        self.assertEqual(helptext.explain(SystemExit("usbcam header not found in 0x800000..")).kind, "no_nova")
+        self.assertEqual(helptext.explain(gx80cam.UsbError("camera did not acknowledge command 1")).kind, "no_ack")
+        self.assertEqual(helptext.explain(OSError("libusb-1.0.so.0: cannot open shared object file")).kind,
+                         "no_libusb")
+        self.assertEqual(helptext.explain(gx80cam.UsbError("bulk IN ep 0x82: rc -4"), during_stream=True).kind,
+                         "lost")
+
+    def test_setup_guides(self):
+        lin = helptext.setup_guide("linux", distro="arch")
+        self.assertIn("sudo pacman -S v4l2loopback-dkms linux-headers", lin)
+        self.assertIn(helptext.MODPROBE, lin)
+        self.assertIn("modprobe.d", lin)
+        self.assertLess(lin.index("pacman"), lin.index("apt install"))
+        self.assertIn("apt install v4l2loopback-dkms", helptext.setup_guide("linux", distro="debian"))
+        win = helptext.setup_guide("win32", have_pyvirtualcam=True)
+        self.assertIn("Zadig", win)
+        self.assertIn(helptext.stream_url(), win)
+        mac = helptext.setup_guide("darwin")
+        self.assertIn("OBS Studio 30", mac)
+        self.assertIn("pyvirtualcam", mac)
+
+
+class TestLoopbackDetection(unittest.TestCase):
+    def make_root(self, d, videos, module=True):
+        root = Path(d)
+        (root / "dev").mkdir()
+        for v in videos:
+            (root / "dev" / v).touch()
+        if module:
+            (root / "sys/module/v4l2loopback").mkdir(parents=True)
+        return str(root)
+
+    def test_none(self):
+        with tmpdir() as d:
+            root = self.make_root(d, ["video0", "video1"], module=False)
+            q = lambda dev: ("uvcvideo", "Integrated Camera")
+            st = checks.find_loopback(root, q, lambda p, m: True)
+            self.assertFalse(st.module_loaded)
+            self.assertIsNone(st.device)
+            self.assertFalse(st.ok)
+
+    def test_loaded_but_no_device(self):
+        with tmpdir() as d:
+            root = self.make_root(d, ["video0"])
+            st = checks.find_loopback(root, lambda dev: ("uvcvideo", "cam"), lambda p, m: True)
+            self.assertTrue(st.module_loaded)
+            self.assertIsNone(st.device)
+            self.assertIn("modprobe -r", helptext.v4l2loopback_help("arch", st.module_loaded))
+
+    def test_prefers_gx80_label(self):
+        with tmpdir() as d:
+            root = self.make_root(d, ["video0", "video2", "video10"])
+            caps = {"video0": ("uvcvideo", "Integrated Camera"), "video2": ("v4l2 loopback", "Dummy video device"),
+                    "video10": ("v4l2 loopback", "GX80 Webcam")}
+            st = checks.find_loopback(root, lambda dev: caps[os.path.basename(dev)], lambda p, m: True)
+            self.assertEqual(os.path.basename(st.device), "video10")
+            self.assertEqual(len(st.devices), 2)
+            self.assertTrue(st.ok)
+
+    def test_unqueryable_and_not_writable(self):
+        with tmpdir() as d:
+            root = self.make_root(d, ["video0", "video3"])
+            caps = {"video0": None, "video3": ("v4l2 loopback", "Dummy video device 0x0000")}
+            st = checks.find_loopback(root, lambda dev: caps[os.path.basename(dev)], lambda p, m: False)
+            self.assertEqual(os.path.basename(st.device), "video3")
+            self.assertFalse(st.writable)
+            plan = core.plan_outputs("linux", loopback=st)
+            self.assertIsNone(plan.primary)
+            self.assertIn("video", plan.why_no_primary)
+
+    def test_querycap_ioctl_mocked(self):
+        def fake_ioctl(fd, req, cap):
+            self.assertEqual(req, checks.VIDIOC_QUERYCAP)
+            cap.driver, cap.card = b"v4l2 loopback", b"GX80 Webcam"
+        with mock.patch("os.open", return_value=99), mock.patch("os.close"), \
+                mock.patch("fcntl.ioctl", side_effect=fake_ioctl):
+            self.assertEqual(checks.querycap("/dev/video10"), ("v4l2 loopback", "GX80 Webcam"))
+        self.assertEqual(checks.VIDIOC_QUERYCAP, gx80cam.VIDIOC_QUERYCAP)
+
+    def test_plan_outputs(self):
+        ok = checks.LoopbackStatus(True, [("/dev/video10", "GX80 Webcam")], True)
+        p = core.plan_outputs("linux", loopback=ok)
+        self.assertEqual((p.primary, p.device, p.http), ("v4l2", "/dev/video10", True))
+        self.assertEqual(core.plan_outputs("win32", pvc=object()).primary, "pyvirtualcam")
+        with mock.patch.object(checks, "pyvirtualcam_module", return_value=None):
+            p = core.plan_outputs("darwin")
+        self.assertIsNone(p.primary)
+        self.assertIn("pyvirtualcam", p.why_no_primary)
+
+
+class TestSysChecks(unittest.TestCase):
+    def test_usb_status(self):
+        with tmpdir() as d:
+            root = Path(d)
+            dev = root / "sys/bus/usb/devices/1-4"
+            dev.mkdir(parents=True)
+            for k, v in (("idVendor", "04da"), ("idProduct", "2370"), ("busnum", "1"), ("devnum", "7")):
+                (dev / k).write_text(v + "\n")
+            other = root / "sys/bus/usb/devices/1-1"
+            other.mkdir()
+            (other / "idVendor").write_text("1d6b\n")
+            (other / "idProduct").write_text("0002\n")
+            st, node = checks.usb_status(str(root), access=lambda p, m: False)
+            self.assertEqual(st, "no_permission")
+            self.assertTrue(node.endswith("dev/bus/usb/001/007"))
+            self.assertEqual(checks.usb_status(str(root), access=lambda p, m: True)[0], "ok")
+            (dev / "idProduct").write_text("2371\n")
+            self.assertEqual(checks.usb_status(str(root))[0], "absent")
+
+    def test_distro(self):
+        with tmpdir() as d:
+            (Path(d) / "etc").mkdir()
+            f = Path(d) / "etc/os-release"
+            for txt, want in (('ID=arch\n', "arch"), ('ID=ubuntu\nID_LIKE=debian\n', "debian"),
+                              ('ID="fedora"\n', "fedora"), ('ID=linuxmint\nID_LIKE="ubuntu debian"\n', "debian"),
+                              ('ID=gentoo\n', "other")):
+                f.write_text(txt)
+                self.assertEqual(checks.distro(d), want, txt)
+            f.unlink()
+            self.assertEqual(checks.distro(d), "other")
+
+
+class TestOutputs(unittest.TestCase):
+    def frame(self, w=640, h=480):
+        src = gx80cam.TestSource(w, h, 1000)
+        return next(src)
+
+    def test_http_serves_jpeg_part(self):
+        out = core.HttpOutput(0)                       # port 0: any free local port
+        try:
+            self.assertTrue(out.url.startswith("http://127.0.0.1:"))
+            fr = self.frame(320, 240)
+            out.write(fr)
+            c = http.client.HTTPConnection("127.0.0.1", out.port, timeout=5)
+            c.request("GET", "/")
+            r = c.getresponse()
+            self.assertEqual(r.status, 200)
+            self.assertIn("multipart/x-mixed-replace", r.getheader("Content-Type"))
+            head = b""
+            while b"\r\n\r\n" not in head:
+                head += r.read(1)
+            self.assertTrue(head.startswith(b"--gx80frame"))
+            self.assertIn(b"image/jpeg", head)
+            n = int([l for l in head.split(b"\r\n") if l.lower().startswith(b"content-length")][0].split(b":")[1])
+            body = r.read(n)
+            self.assertEqual(body, fr.data)
+            self.assertEqual(body[:2], b"\xff\xd8")
+            c.close()
+        finally:
+            out.close()
+
+    def test_http_port_fallback(self):
+        a = core.HttpOutput(0)
+        try:
+            b = core.HttpOutput(a.port, tries=3)       # first port busy -> next one
+            self.assertNotEqual(a.port, b.port)
+            b.close()
+        finally:
+            a.close()
+
+    def test_virtualcam_with_fake_module(self):
+        sent = []
+
+        class Cam:
+            device = "OBS Virtual Camera"
+
+            def __init__(self, **kw):
+                self.kw = kw
+
+            def send(self, a):
+                sent.append(a)
+
+            def close(self):
+                pass
+        mod = type("pvc", (), {"Camera": Cam, "PixelFormat": type("PF", (), {"RGB": "rgb"})})
+        out = core.VirtualCamOutput(320, 240, 30, backend="obs", module=mod)
+        out.write(self.frame(320, 240))
+        self.assertEqual(sent[0].shape, (240, 320, 3))
+        self.assertEqual(out.cam.kw["backend"], "obs")
+        self.assertIn("OBS", out.label)
+
+    def test_open_outputs_skips_failing_primary(self):
+        def boom():
+            raise RuntimeError("'obs' backend: OBS Virtual Camera is not installed in your system.")
+        outs, warns = core.open_outputs(core.OutputPlan("pyvirtualcam", http=False), 640, 480,
+                                        factories={"pyvirtualcam": boom})
+        self.assertEqual(outs, [])
+        self.assertIn("OBS", warns[0])
+
+    def test_pump_drops_when_slow(self):
+        slow = FakeOut(delay=0.05)
+        pump = core.OutputPump([slow])
+        fr = self.frame(160, 120)
+        for _ in range(20):
+            pump.put(fr)
+        time.sleep(0.2)
+        pump.close()
+        self.assertGreater(pump.dropped, 0)
+        self.assertLess(len(slow.frames), 20)
+        self.assertTrue(slow.closed)
+
+    def test_preview_image(self):
+        fr = self.frame(1920, 1080)
+        im = core.preview_image(fr, 480, 360)
+        self.assertEqual(im.mode, "RGB")
+        self.assertLessEqual(im.size[0], 480)
+        self.assertLessEqual(im.size[1], 360)
+        self.assertAlmostEqual(im.size[0] / im.size[1], 16 / 9, delta=0.05)
+        self.assertEqual(core.preview_image(fr.data, 200, 200).size[0], 200)
+        y = next(gx80cam.TestSource(64, 48, 1000, "yuyv"))
+        self.assertEqual(core.preview_image(y, 32, 32).size, (32, 24))
+
+
+if __name__ == "__main__":
+    unittest.main()

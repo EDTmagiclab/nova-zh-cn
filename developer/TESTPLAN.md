@@ -1,5 +1,25 @@
 # NOVA — hardware tests (RAM only, over USB)
 
+## Release candidate rc1 (22 November 2026) — release checks on the camera, safest first
+
+Card: `out/card_rc1/` (`GX80LDR.BIN` dispatcher + `NOVA12.BIN` + `NOVA13.BIN` + `NOVALUTS.BIN` + `NOVALANG.BIN` +
+`THEME2UI.BIN` + `THEMEDCW.BIN`), or the release zip from `dist/make_release.py` unpacked to the card root. Compile/link
+only; nothing in rc1 is new code except the rename of the grain type (Lumix), the translations and a glyph fallback
+(Russian semi-bold 20 px letters drawn from the medium 20 px pack).
+
+| # | Step | Expected | If not |
+|---|---|---|---|
+| R1 | Cold start (battery in), then 5 power cycles | chip "NOVA ready"; About shows the build; no skip | NOVA.RUN content; card dispatcher |
+| R2 | Interface > Language: Russian, then German, then Auto | Russian labels incl. bold titles (Cyrillic, no boxes); German help lines; Auto follows the camera | language not loaded: note the chip message (block does not fit) |
+| R3 | Photo > Grain type | choices "Lumix" / "Rough"; help mentions no other camera model | — |
+| R4 | Live LUT > On the card: a `.CUB` from `LUTS\` | listed, loads, base V-Log L | "Could not read that LUT" |
+| R5 | Video > Hidden quality FHD 30p 100M, record 10 s; Camera menu again | records; help text "Records fine; clips play on a computer, not in the camera"; file plays on a PC | quality back to 4K at REC: note vq_dbg |
+| R6 | Tools > USB webcam with the GX80 Webcam app, 5 min; HUD row stays Off | 1920x1080 ~30 fps, no stall, no `UCAMSTAL.TXT` | copy `UCAMSTAL.TXT` |
+| R7 | Exposure & Focus > Exposure comp. in M; M mode + Auto ISO | rear dial changes EC | — |
+| R8 | 4K 24p 24.00p crop, 1 min; play it in camera | plays (playback fix) | — |
+| R9 | Settings: change three rows, power off/on | values kept (NOVA.CFG) | — |
+| R10 | (1.0) Video > 4K bitrate (experimental) 150 Mbps, 4K 30p, record 30 s; power off/on | records (V60 card), or the recording stops: then Camera, battery pull if blocked (known issue); after the restart the row shows Camera | recording died within 3 s: the row must be back on Camera with a note |
+
 ## Firmware v1.3 (port13, 21 November 2026) — first session on a v1.3 body, safest first
 
 These builds have been verified only by static cross-checks and in the emulator, which ran v1.3 code with synthetic RAM
@@ -30,6 +50,8 @@ built for, it stays inert (stage 10 `NB_WRONGFW`, no hook, no patch, no file, no
    - (e) image-processing hook: Live LUT on/off.
 
    If a step fails, NOVA.RUN keeps `starting` and the next power-on is skipped automatically (crash-loop breaker).
+   b19: NOVA.RUN says `ready` about 2 s after the bring-up. Switching off at any time after that (also before the
+   diagnostic stage READY at +10 s) must NOT make the next start skip.
 4. **Read-only information:** exposure/battery/card fields of the HUD and About.
    - These read three globals that moved in v1.3: card state +4, lens/mode +8, LED +8.
    - Compare with the camera's own display.
@@ -39,8 +61,8 @@ built for, it stays inert (stage 10 `NB_WRONGFW`, no hook, no patch, no file, no
    - Custom-set save/restore (g9_camset). Back up NOVA.CFG and the camera settings first. Its validity check 0x3181c4 is
      unchanged except for a literal-pool offset, and the new v1.3 helper beside it is not called by NOVA.
    - Folder/file numbering (g9_folder).
-6. **Video tables:** 4K 24p crop / full width (expo.c tables at +0x100 / +0x108 in v1.3), open gate (opengate.c sites),
-   4K bitrate. Record 10 s each; check the files on a PC.
+6. **Video tables:** 4K 24p crop / full width (expo.c tables at +0x100 / +0x108 in v1.3), open gate (opengate.c sites).
+   4K bitrate (experimental) at 200 Mbps. Record 10 s each; check the files on a PC.
 7. **Card re-insertion, 20 power cycles, playback, recording** — as s4 steps 8–9.
 8. **Card dispatcher** (the layout for users):
    - `out/card/GX80LDR.BIN` + `NOVA12.BIN` + `NOVA13.BIN` on one card.
@@ -54,8 +76,8 @@ Everything below is verified only in the emulator / PC simulator. Keep a card wi
 hand: removing the card (or renaming GX80LDR.BIN) always gives a stock camera; NOVA never writes flash or EEPROM.
 
 1. **PC-loaded NOVA.BIN (release), monitor as GX80LDR.BIN, camera in live view** — `live/nova.py load`. Expect: within
-   ~1 s the chip "NOVA ●●● starting" then "✓ NOVA ready" for 2.5 s, fading out; the status lamp (id 0) blinks briefly and
-   is lit 0.6 s (note which lamp it is, or that nothing lights). Hold MENU: NOVA opens; About shows Shutter count. Removed
+   ~1 s the chip "NOVA ●●● starting" then "✓ NOVA ready" for 2.5 s at TOP CENTRE (b19), fading out; the top status lamp
+   (id 1) blinks 3 times and is lit 0.8 s. Hold MENU: NOVA opens; About shows Shutter count. Removed
    rows are gone (Exposure & Focus has EC in M + G9 rows only; Overlays has no histogram).
 2. **Autosave**: change Frame guide and Accent colour, close the menu, wait 3 s, then power-cycle and load again. Expect
    NOVA.CFG on the card (readable, ends with `end`), no NOVA.NEW left, both settings back after the reload. Record a short
@@ -144,7 +166,7 @@ LUT by record index and name. New reads for the PC tools (symbols in `out/b2/nov
 | N11 | Fine-tune → Texture (video / live) Standard at ISO 3200 | finer noise visible in live view and video (sensor noise, not film grain) | — |
 | N12 | Video → Synchro Scan (Creative Video M, 4K30, 1/50): ON, then peek on Frequency and turn the dial 49.9…50.3 Hz filming a 50 Hz light (expo-timing §4.5); chip shows "SS 50.00 Hz" | banding rolls and stops | restart: hook problem, leave off |
 | N13 | Video → 4K 24p = 23.98p / 24.00p full width (16:9 aspect): record; then Off; Open gate refused while on | file 3840×2160, full-width FOV; Off restores | freeze: battery out |
-| N14 | Tools → USB webcam (plain live view, recording mode); on the PC `live/gx80cam.py --source usb --sink v4l2 --device /dev/video10` (map/webcam.md §6) | status line counts frames; picture in OBS/browser | error code in the status line (map/webcam.md §5) |
+| N14 | Tools → USB webcam (plain live view, recording mode, no HDMI cable); on the PC the GX80 Webcam app (`dist/webcam`), Start (map/webcam.md) | 1920x1080 at ~30 fps in the app preview and in the virtual camera; HUD row Off = stable mode | error code in the status line (map/webcam.md §5); `a:\\UCAMSTAL.TXT` after a stall |
 
 
 Nothing here writes flash or EEPROM. Way out at any point: remove the battery. If the camera restarts by itself, a hook
@@ -223,7 +245,7 @@ skipped_nolock, yields, task_writes, sync_ms_max; `hud_hold_flag`; `ovl_counts`;
 | # | Step | Expected | If not |
 |---|---|---|---|
 | G1 | Remove 29:59 limit; record | remaining time no longer capped | — |
-| G2 | Hidden quality FHD 100M, re-enter movie mode, record 5 s; then 200M ALL-I | bitrate ≈ 100 / 200 Mbps | "recording cancelled": card or mode |
+| G2 | Hidden quality FHD 100M, re-enter movie mode, record 5 s; then 200M ALL-I; then 60p 50M. After each clip wait ~5 s (repair), copy to a PC | bitrate ≈ 100 / 200 / 50 Mbps; LPCM audio; file opens in ffprobe / a PC player without errors; in camera the clip shows "cannot be played" (accepted, by design) | "recording cancelled": card or mode; quality back to 4K at REC: validator patches not applied (vq_dbg[6]); PC tool errors: repair did not run (fhd_fix_dbg) |
 | G3 | Open gate: first read the five sites (0x2809fc `0a 20`, 0x32b4b4 `78 24`, 0x2d7404 `7c 28`, 0x36bc7a `4a 28`, 0x36bc7e `4b 28`); zero-risk FOV check (stock 4K vs 4K Photo 16:9 vs 4:3) | — | — |
 | G4 | Aspect Ratio 4:3, MP4 4K 30p, not 4K Photo, E-stab off, no HDMI → Video → Open gate 4:3 → re-enter movie mode; record 10 s; reads of §6.3 during recording | file 3328×2496, SEI "MDPM", plays in camera | band / wrong size: note the reads |
 | G5 | Aspect 16:9 → Open gate 16:9 full width; record | circles round, FOV ≈ photo 16:9 | — |

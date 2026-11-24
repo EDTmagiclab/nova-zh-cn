@@ -26,7 +26,7 @@ def usb_hint(msg: str) -> str:
     if "found 2" in msg or "found 3" in msg:
         return "More than one camera in service mode is connected. Connect only one."
     if "libusb -3" in msg:
-        return ("Access to the USB device was denied. Linux: install the udev rule (the launcher offers it) and "
+        return ("Access to the USB device was denied. Linux: allow USB access (the installer offers it: choose Allow) and "
                 "replug the camera. Windows: the WinUSB driver is not bound to the camera (see the guide, Zadig).")
     if "libusb -12" in msg or "libusb -5" in msg:
         return ("The operating system has no usable driver for the camera's service interface. Windows: bind "
@@ -62,8 +62,8 @@ class RealCamera:
 
     def open(self) -> None:
         if not usbshim.libusb_available():
-            raise InstallerError("libusb-1.0 was not found on this computer. Run the installer through its "
-                                 "launcher, which sets it up, or see the guide's requirements section.")
+            raise InstallerError("The USB library (libusb) was not found. The installer carries its own copy: download "
+                                 "the installer again and keep its folder together.")
         self._import()
         vid, pid = self.t.usb
         buf = io.StringIO()
@@ -308,9 +308,10 @@ class ScriptRunner:
         self.ui.log("run: " + " ".join(cmd))
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
         env.update(env_extra or {})
-        proc = subprocess.run(cmd, cwd=str(paths.repo_root()), env=env, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True)
-        for line in proc.stdout.splitlines():
-            self.ui.raw("    | " + line)
-        self.ui.log(f"exit code {proc.returncode}")
-        return proc.returncode
+        proc = subprocess.Popen(cmd, cwd=str(paths.repo_root()), env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, bufsize=1)
+        for line in proc.stdout:                       # shown as it comes (the calibration copy takes minutes)
+            self.ui.raw("    | " + line.rstrip("\n"))
+        rc = proc.wait()
+        self.ui.log(f"exit code {rc}")
+        return rc

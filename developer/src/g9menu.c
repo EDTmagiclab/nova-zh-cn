@@ -205,7 +205,7 @@ static item it_eo[] = {
  {"Centre weighted", IT_INT, FL_EXP, IC_EXPOSURE, &cfg.g9_eo_centre, 0,0, -6,6,1,"/6 EV", g9p_ae_changed, 0, "Offset for centre-weighted metering", 0},
  {"Spot", IT_INT, FL_EXP, IC_EXPOSURE, &cfg.g9_eo_spot, 0,0, -6,6,1,"/6 EV", g9p_ae_changed, 0, "Offset for spot metering", 0},
 };
-const page g9p_pg_eo = {"Exposure offset adjust", IC_EXPOSURE, it_eo, N(it_eo), 0, "Per metering mode, like the G9"};
+const page g9p_pg_eo = {"Exposure offset adjust", IC_EXPOSURE, it_eo, N(it_eo), 0, "Per metering mode, like newer Lumix cameras"};
 static item it_night[] = {
  {"Monitor in red", IT_TOGGLE, FL_EXP, IC_MONITOR, &cfg.g9_night_lcd, 0,0, 0,0,0,0, g9p_night_changed, 0, "Rear monitor: live view and camera info shown in red", 0},
  {"Monitor level", IT_INT, 0, IC_BRIGHTNESS_6, &cfg.g9_night_lcdlv, 0,0, 1,5,1,0, g9p_night_changed, 0, "Red brightness 1 (dim) .. 5 (full)", 0},
@@ -230,7 +230,7 @@ static item it_fn[] = {
  {"NOVA Fn B: button", IT_CHOICE, FL_EXP, IC_TOUCH_APP, &cfg.g9_fnb_btn, FN_BTN, N(FN_BTN), 0,0,0,0, fn_changed, 0, "A second button with its own function", 0},
  {"NOVA Fn B: function", IT_CHOICE, FL_EXP, IC_APPS, &cfg.g9_fnb_fn, FN_FUNC, FN_N, 0,0,0,0, fn_changed, 0, "What that button does. Open NOVA = the NOVA menu (S9 style: its NOVA tab)", 0},
  {"State", IT_INFO, FL_LIVE, IC_INFO, 0, 0,0, 0,0,0,0, 0, 0, "Assignments are kept in NOVA.CFG; nothing is written to camera settings", inf_fnstate},
- {"Apply at start-up", IT_TOGGLE, FL_EXP, IC_BOLT, &cfg.g9_boot, 0,0, 0,0,0,0, 0, 0, "Off (default): G9 functions are installed only when you change one of their rows. On: at every start", 0},
+ {"Apply at start-up", IT_TOGGLE, FL_EXP, IC_BOLT, &cfg.g9_boot, 0,0, 0,0,0,0, 0, 0, "Off (default): the functions of this page are installed only when you change one of their rows. On: at every start", 0},
  {"Operation lock", IT_HEADER, 0, -1, 0,0,0,0,0,0,0,0,0,0,0},
  {"Lock cursor keys", IT_TOGGLE, 0, IC_LOCK, &cfg.g9_lock_cursor, 0,0, 0,0,0,0, fn_changed, 0, "What the Operation lock function blocks; press the same Fn again to unlock", 0},
  {"Lock dials", IT_TOGGLE, 0, IC_LOCK, &cfg.g9_lock_dial, 0,0, 0,0,0,0, fn_changed, 0, "Both dials and the dial press", 0},
@@ -261,10 +261,11 @@ static const char *inf_csfile(item *it) { (void)it; static char b[16]; cs_path(b
 static item it_cs[] = {
  {"File number", IT_INT, 0, IC_SD_CARD, &cfg.g9_cs_slot, 0,0, 1,10,1,0, 0, 0, "a:\\NOVACS01.BIN .. NOVACS10.BIN", 0},
  {"Include C1-C3 slots", IT_TOGGLE, 0, IC_LAYERS, &cfg.g9_cs_cslots, 0,0, 0,0,0,0, 0, 0, "Also save the custom-mode slots", 0},
+ {"Auto save + reload", IT_TOGGLE, FL_EXP, IC_SAVE, &cfg.g9_cs_auto, 0,0, 0,0,0,0, 0, 0, "Saves the camera settings to this file when they change (never while recording) and loads them when NOVA starts", 0},
  {"Save to card", IT_ACTION, 0, IC_SAVE, 0, 0,0, 0,0,0,0, act_cs_save, 0, "Reads the camera's settings (no change to the camera) and writes the file", inf_csfile},
  {"Check file", IT_ACTION, 0, IC_CHECK_CIRCLE, 0, 0,0, 0,0,0,0, act_cs_check, 0, "Validates CRC, camera model, firmware and every value, without changing anything", 0},
  {"Delete file", IT_ACTION, FL_DANGER, IC_REMOVE, 0, 0,0, 0,0,0,0, act_cs_delete, 0, "Overwrites the file with an invalid header", 0},
- {"Last result", IT_INFO, FL_LIVE, IC_INFO, 0, 0,0, 0,0,0,0, 0, 0, "Result of the last G9 action", inf_status},
+ {"Last result", IT_INFO, FL_LIVE, IC_INFO, 0, 0,0, 0,0,0,0, 0, 0, "Result of the last action", inf_status},
 };
 const page g9p_pg_camset = {"Camera settings", IC_SAVE, it_cs, N(it_cs), 0, "Shooting settings + Photo Style rows; never calibration, region or counters"};
 
@@ -279,7 +280,7 @@ void g9p_remove_all(void)
 void g9p_defaults(void)
 {
     if (ae_on || night_on || fn_on_any) g9p_remove_all();
-    cfg.g9_night_lcdlv = 3; cfg.g9_night_evflv = 3; cfg.g9_night_luma = 1; cfg.g9_cs_slot = 1;
+    cfg.g9_night_lcdlv = 3; cfg.g9_night_evflv = 3; cfg.g9_night_luma = 1; cfg.g9_cs_slot = 1; cfg.g9_cs_auto = 1;
     cfg.g9_lock_cursor = 1; cfg.g9_lock_dial = 1;
 }
 void g9p_tick(u32 now, int menu_open)

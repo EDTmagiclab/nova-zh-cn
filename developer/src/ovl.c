@@ -29,7 +29,13 @@ static u32 spr_gh[72 * 2] __attribute__((aligned(16))), spr_gvl[4 * 60] __attrib
 static hud_elem *e_chip, *e_rec[NREC], *e_guide[NGUIDE], *e_dim[NDIM], *e_safe[NSAFE];
 static int d_key = -1, s_key = -1;
 static int ready, refused, n_guides;
-static char chip_txt[80]; static int chip_kind;
+static char chip_txt[80]; static int chip_kind, chip_fixed;
+/* b19: the start-up chip (kinds 5/6) sits at TOP CENTRE, just below the camera's top icon row (P / STD / flash / MP4 /
+ * 4:3 L / RAW / AFS / metering / battery, y 8..40): x (720-176)/2 = 272, y 48..76. Notes and the look go back to the
+ * chip slot (hud_layout's free place) afterwards. */
+#define CHIP_BOOT_X ((SCR_W - CHIP_W) / 2)
+#define CHIP_BOOT_Y 48
+int hud_layout(void);
 static int g_key = -1;
 volatile u32 ovl_counts[4];               /* for the PC tools / emulator: installs, band claims, guide rebuilds, redraws */
 
@@ -137,11 +143,17 @@ static void guides_update(void)
 void ovl_tick(u32 now)
 {
     char t[80]; int k = feat_chip_text(t);
-    int want_any = k || cfg.guides || cfg.rec_frame2 || cfg.safe;
+    int feat_boot_chip_pending(void);
+    int want_any = k || feat_boot_chip_pending() || cfg.guides || cfg.rec_frame2 || cfg.safe;
     if (!ready || !hud_installed()) { if (!want_any || !ovl_init()) return; }
     /* chip */
     int same = k == chip_kind; for (int i = 0; same && (t[i] || chip_txt[i]); i++) if (t[i] != chip_txt[i]) same = 0;
     if (!same) { for (int i = 0; i < 80; i++) { chip_txt[i] = t[i]; if (!t[i]) break; } chip_kind = k; hud_invalidate(e_chip); }
+    { int boot = (k & 0xff) == 5 || (k & 0xff) == 6;
+      if (boot != chip_fixed) { u32 irq; hud_lock(&irq);
+          if (boot) { e_chip->slot = HUD_SLOT_FIXED; hud_place(e_chip, CHIP_BOOT_X, CHIP_BOOT_Y); }
+          else { e_chip->slot = HUD_SLOT_CHIP; e_chip->placed = 0; }
+          hud_unlock(irq); chip_fixed = boot; if (!boot) hud_layout(); } }
     if ((e_chip->want != 0) != (k != 0)) hud_show(e_chip, k != 0);
     /* recording frame */
     int rf = cfg.rec_frame2 && p_recording();

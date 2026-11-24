@@ -23,7 +23,11 @@
 #define G9CS_MAGIC        0x3153434eu   /* "NCS1" */
 #define G9CS_HDR_VERSION  1u
 #define G9CS_MODEL        0x30385847u   /* "GX80" */
+#if defined(NOVA_FW) && NOVA_FW == 13
+#define G9CS_FWVER        0x00010300u   /* v1.3 (port13): files are refused across firmware versions */
+#else
 #define G9CS_FWVER        0x00010200u   /* v1.2 */
+#endif
 #define G9CS_LAYOUT       1u            /* region table below, version 1 */
 #define G9CS_CUR_LEN      0x2bau        /* current block bytes (0x1ee+4+0x48+0x40+0x40) */
 #define G9CS_MAX_FILE     6144u         /* with slots: 64 + 0x2ba + 4060 = 4822 */

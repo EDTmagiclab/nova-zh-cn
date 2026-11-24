@@ -1,7 +1,7 @@
 """Help the project's ctypes/libusb code find libusb-1.0 on Windows and macOS without modifying it.
 
 gx80_usb_probe.LibUSB loads `ctypes.util.find_library("usb-1.0") or "libusb-1.0.so.0"`. On Linux the system
-library is found. On Windows/macOS the launchers install the `libusb-package` wheel, which ships the library
+library is found. On Windows/macOS the app ships the library (taken from the `libusb-package` wheel)
 inside the Python package; this shim makes find_library return that file when nothing else is found.
 """
 from __future__ import annotations
@@ -17,6 +17,13 @@ def bundled_library() -> str | None:
     env = os.environ.get("GX80_LIBUSB")
     if env and Path(env).exists():
         return env
+    # the app ships the library next to the engine: <engine>/libusb/libusb-1.0.{dll,dylib,so*}
+    here = Path(__file__).resolve().parent.parent / "libusb"
+    if here.is_dir():
+        for pattern in ("libusb-1.0.dll", "libusb-1.0*.dylib", "libusb-1.0.so*"):
+            found = sorted(here.glob(pattern))
+            if found:
+                return str(found[0])
     try:
         import libusb_package  # type: ignore
         p = libusb_package.get_library_path()

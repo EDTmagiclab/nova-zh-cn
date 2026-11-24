@@ -42,7 +42,7 @@ def package_path(prof: dict, name: str) -> Path:
         rel = prof["packages"][name]["file"]
     except KeyError:
         raise InstallerError(f"no package {name!r} for firmware {prof['id']}") from None
-    return paths.repo_root() / rel
+    return paths.packages_root() / rel
 
 
 def verify_package(t: Targets, prof: dict, name: str, data: Optional[bytes] = None) -> dict:
@@ -157,46 +157,30 @@ def official_missing_text(prof: dict) -> str:
 
 def rebuild_prerequisites() -> list[str]:
     """What gx80_rebuild.py needs (hard-coded in that script): the AES-5 codec binary and the reference
-    project's record parser. Returns a list of missing items (empty = ready)."""
-    missing = []
-    root = paths.repo_root()
-    if not sys.platform.startswith("linux"):
-        missing.append("a Linux computer (the AES-5 codec panasonic_aes5 is a Linux program)")
-    if not paths.script("rebuild").is_file():
-        missing.append(str(paths.script("rebuild")))
-    if not (root / "panasonic_aes5").is_file():
-        missing.append(str(root / "panasonic_aes5") + " (AES-5 codec, Linux binary)")
-    if reference_tools() is None:
-        missing.append("tz30_control_verify.py (reference project's package parser, imported by gx80_rebuild.py); "
-                       "expected in " + " or ".join(str(p) for p in REFERENCE_TOOLS))
-    return missing
+    project's record parser. Returns a list of missing items (empty = ready).
+
+    The rebuild is now done in-process by the cross-platform modules shipped with the installer (gx80inst.aes5 +
+    gx80inst.rebuild), so there is no Linux/C-binary/external-repo requirement any more. The only things a build
+    needs are the official Panasonic file and the project key; those are reported separately, with their own
+    download/where-to-put-it messages (find_official, check_project_key)."""
+    return []
 
 
-REFERENCE_TOOLS = [Path("ext/opencode_tmp/lumix-firmware-research/tools"),
-                   Path("/tmp/opencode/lumix-firmware-research/tools")]
-
-
-def reference_tools() -> Optional[Path]:
-    for p in REFERENCE_TOOLS:
-        q = p if p.is_absolute() else paths.repo_root() / p
-        if (q / "tz30_control_verify.py").is_file():
-            return q
-    return None
-
-
-def recipe_patches(t: Targets, prof: dict, name: str) -> list[str]:
-    """--patch arguments for gx80_rebuild.py, derived from the project's own sources (loader JSON, key file)."""
-    out = []
+def recipe_patches(t: Targets, prof: dict, name: str) -> dict:
+    """The patches for one package as {component: [(offset, bytes), ...]}, derived from the project's own sources
+    (loader JSON, project public key). Consumed directly by gx80inst.rebuild.rebuild()."""
+    out: dict[str, list] = {}
     for step in prof["packages"][name]["recipe"]:
+        comp = out.setdefault(step["component"], [])
         if step["kind"] == "pubkey":
-            out.append(f"{step['component']}:{step['offset']}:{t.public_key_le}")
+            comp.append((h(step["offset"]), bytes.fromhex(t.public_key_le)))
         elif step["kind"] == "loader_json":
             j = json.loads((paths.repo_root() / step["path"]).read_text())
             base = h(step["link_base"])
-            out.append(f"{step['component']}:{hex(j['blob_addr'] - base)}:{j['blob']}")
+            comp.append((j["blob_addr"] - base, bytes.fromhex(j["blob"])))
             for hk in j["hooks"]:
                 addr = h(hk["addr"]) if isinstance(hk["addr"], str) else hk["addr"]
-                out.append(f"{step['component']}:{hex(addr - base)}:{hk['new']}")
+                comp.append((addr - base, bytes.fromhex(hk["new"])))
         else:
             raise InstallerError(f"unknown recipe step {step['kind']!r}")
     return out
@@ -212,44 +196,44 @@ def bump_header(prof: dict, data: bytearray) -> None:
         data[off] = new
 
 
-def _env() -> dict:
-    return {"TMPDIR": str(paths.work_dir()),    # gx80_rebuild.py uses tempfile: keep its files out of /tmp
-            "GX80_EXTRA_PATH": str(reference_tools() or "")}
-
-
 def build_package(t: Targets, prof: dict, name: str, out: Path, runner, ui, official: Optional[str] = None,
                   keep: bool = False) -> Optional[str]:
-    """Build one project package from the official file with the existing gx80_rebuild.py + gx80_sign.py:
-    patches from the recipe, header version +1 (two bytes), signature with the project key. Returns its SHA-256
-    (None in dry-run)."""
-    missing = rebuild_prerequisites()
-    if missing:
-        raise InstallerError("building a firmware package needs (maintainer tool, Linux):\n  " + "\n  ".join(missing),
-                             EXIT_START)
+    """Build one project package from the official Panasonic file, in-process and cross-platform: recipe patches
+    (gx80inst.rebuild + gx80inst.aes5), header version +1 (two bytes), ECDSA signature with the project key
+    (gx80_sign). Returns its SHA-256 (None in dry-run). The result is checked bit-identical to the published
+    candidate by rebuild_selftest."""
+    from . import aes5, rebuild as rebuildmod
     kp = check_project_key(t)
     off = find_official(prof, official)
-    wd = paths.work_dir() / "rebuild"
-    wd.mkdir(parents=True, exist_ok=True)
-    u, v = wd / f"{prof['id']}-{name}.unsigned.bin", wd / f"{prof['id']}-{name}.bumped.bin"
-    ui.say(f"Building '{name}' for firmware {prof['label']} from {off.name} ...")
-    args = [str(off), str(u)]
-    for pa in recipe_patches(t, prof, name):
-        args += ["--patch", pa]
-    if runner.run("rebuild", args, _env()) != 0:
-        raise InstallerError(f"gx80_rebuild.py failed for {name}", EXIT_VERIFY)
+    ui.say(f"Building '{name}' for firmware {prof['label']} from {off.name} "
+           "(a few seconds per patched component; nothing is written to the camera) ...")
     if runner.dry_run:
-        ui.say("  [dry-run] would raise the header version by one and sign with the project key")
+        ui.say("  [dry-run] would patch the program, raise the header version by one and sign with the project key")
         return None
-    data = bytearray(u.read_bytes())
-    bump_header(prof, data)
-    v.write_bytes(data)
+    if not aes5.selftest():
+        raise InstallerError("the built-in AES codec failed its self-test; refusing to build a package", EXIT_VERIFY)
+    firmware = off.read_bytes()
+    patches = recipe_patches(t, prof, name)
+    rebuilt = bytearray(rebuildmod.rebuild(firmware, patches, progress=lambda c: ui.say(f"  patched {c}")))
+    bump_header(prof, rebuilt)
+    signed = _sign_in_process(t, kp, bytes(rebuilt))
     out.parent.mkdir(parents=True, exist_ok=True)
-    if runner.run("sign", [str(v), str(out), "--key", str(kp)], _env()) != 0:
-        raise InstallerError(f"gx80_sign.py failed for {name}", EXIT_VERIFY)
-    if not keep:
-        for q in (u, v):
-            q.unlink(missing_ok=True)
+    out.write_bytes(signed)
     return sha_file(out)
+
+
+def _sign_in_process(t: Targets, key_path: Path, data: bytes) -> bytes:
+    """Apply the project ECDSA P-256 signature with gx80_sign (pure Python) and recompute the outer CRC32."""
+    gs = _sign_module()
+    d = int(json.loads(Path(key_path).read_text())["d"], 16)
+    fw = bytearray(data)
+    ext = gs.extent(fw)
+    sig = gs.sign(d, ext)
+    if not gs.verify(bytes.fromhex(t.public_key_le), ext, sig):
+        raise InstallerError("the signature did not verify against the project public key", EXIT_VERIFY)
+    fw[0x220:0x260] = sig
+    struct.pack_into("<I", fw, 0x40, zlib.crc32(bytes(fw[0x200:])) & 0xFFFFFFFF)
+    return bytes(fw)
 
 
 def rebuild_selftest(t: Targets, prof: dict, names: list[str], runner, ui, official: Optional[str] = None,

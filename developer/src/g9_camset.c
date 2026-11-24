@@ -150,6 +150,16 @@ int g9cs_build(u8 *buf, u32 max, int with_slots)
     put32(h + 60, crc_upd(0, h, 60));
     return (int)(sizeof(g9cs_hdr) + len);
 }
+/* b21 (F.43): CRC of the camera settings as they would be saved now (payload only: unchanged settings = same value) */
+int g9cs_current_crc(int with_slots, u32 *crc)
+{
+    if (inited) return G9P_ERR_VERSION;
+    int n = g9cs_build(filebuf, sizeof filebuf, with_slots ? 1 : 0);
+    if (n < 0) return n;
+    *crc = get32(filebuf + 24); return 0;
+}
+/* CRC stored in a valid file (0 = no valid file) */
+u32 g9cs_file_crc(int slot) { if (g9cs_check(slot)) return 0; return get32(filebuf + 24); }
 int g9cs_save(int slot, int with_slots)
 {
     char path[20];

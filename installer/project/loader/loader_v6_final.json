@@ -1,0 +1,13 @@
+{
+ "blob_addr": 258048,
+ "blob": "7fb588b01a4c1b4ee0680130e060684613a102220023d8f2b1fb2060d8b9684631464ff48012d8f22ffc606005466846d8f223fc0c2d0edb30680f4988420ad130462946f5f37ae8f5f302e906f1090120468847a06008b0bde87f4068f1c3bb613a5c475838304c44522e42494e000000f103000000800047584c44ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+ "hooks": [
+  {
+   "addr": 1736416,
+   "old": "fff781fc",
+   "new": "97f68ef8"
+  }
+ ],
+ "load_addr": 8388608,
+ "max_len": 1048576
+}

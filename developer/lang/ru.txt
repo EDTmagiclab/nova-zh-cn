@@ -129,8 +129,8 @@ Standard
 High
 = Сильно
 
-Lumix (G9)
-= Lumix (G9)
+Lumix
+= Lumix
 
 Rough
 = Грубое
@@ -195,8 +195,8 @@ Remove 29:59 limit
 Hidden quality
 = Скрытое качество
 
-4K bitrate
-= Битрейт 4K
+4K bitrate (experimental)
+= Битрейт 4K (эксперимент.)
 
 Open gate
 = Open gate
@@ -588,8 +588,8 @@ Last result
 Camera settings
 = Настройки камеры
 
-Auto ISO (G9)
-= Авто-ISO (G9)
+Auto ISO
+= Авто-ISO
 
 Min. shutter speed
 = Мин. выдержка
@@ -951,3 +951,7 @@ My LUTs
 Auto (camera)
 = Авто (камера)
 
+# rc1: webcam HUD row, webcam status, hidden quality messages
+
+Webcam: camera HUD (experimental)
+= Веб-камера: HUD (эксперимент.)

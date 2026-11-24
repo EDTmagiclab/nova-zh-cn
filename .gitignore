@@ -29,11 +29,23 @@ developer/tools/port13/cache/
 
 # release and installer artefacts
 tools/release/out/
+tools/release/.cache/
+tools/release/.build/
 installer/logs/
 installer/backups/
 installer/state/
+installer/project/tmp/
+installer/project/candidates/
+installer/data/nova/*.zip
+installer/data/nova/*.sha256
 *.zip
 *.sha256
+
+# the native apps (.NET)
+app/bin/
+app/obj/
+webcam/app/bin/
+webcam/app/obj/
 
 # editors / OS
 .DS_Store

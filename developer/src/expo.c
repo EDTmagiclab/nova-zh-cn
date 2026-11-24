@@ -235,6 +235,89 @@ static int find_rate_byte(u32 *val)
     return -4;
 }
 volatile int c24_fix_dbg[8];                  /* for USB reads: last id, tried file numbers' results, final code */
+/* b32: post-record repair of clips recorded in a hidden "pro" (LPCM) FHD quality. The camera's muxer writes the audio
+ * track's sample table as stsd ('twos'), a 'free' box declared 11 bytes, then N stray bytes that belong to no box, then
+ * stts/stsc/stsz/co64 -- and none of the enclosing sizes (stbl, minf, mdia, trak, moov) count those N bytes, so the
+ * camera's strict parser refuses the file ("cannot be played"); PC players skip the gap. Fix, in place, only after the
+ * exact defect is confirmed (b33): the tables and udta are moved back by N and the top-level 'free' box after moov grows
+ * by N (the PANA box's offset table and every box size then match the bytes; mdat does not move). Verified on the PC with dumps/hiddenfhd_b31_clip.MP4
+ * (N = 0x28) -> dumps/hiddenfhd_b31_fixed.MP4: box tree consistent, decodes cleanly.
+ * Returns 1 fixed, 2 already consistent, 0 not this defect / not ours, <0 error. */
+int c24_fix_extra;                                /* set by feat.c while a hidden quality is selected */
+/* b35 (hardware b34: the fixer never ran after a battery boot): the trigger no longer depends on NOVA's option. During
+ * every recording the quality actually in use (recording selection S2+0x8f5) is sampled; if it is a hidden "pro" FHD id
+ * the repair runs after that recording, with that id (frame rate for the tag). */
+static int fhd_rec_id;
+static int fhd_is_hidden(int q) { q &= 0x7f; return q == 0x2a || q == 0x2b || q == 0x2c || q == 0x2d || q == 0x2e || q == 0x2f || q == 0x34 || q == 0x35; }
+volatile int fhd_fix_dbg[6];                      /* last N, files fixed, last result, last moov offset, last stbl offset, already ok */
+static u32 rd_be(u32 off) { u8 b[4]; return rd_at(off, b, 4) ? 0xffffffffu : be32(b); }
+static int is_type(const u8 *t) { for (int i = 0; i < 4; i++) if (t[i] < 0x20 || t[i] > 0x7e) return 0; return 1; }
+static int box_at(u32 off, u32 *sz, u8 *t) { u8 h[8]; if (rd_at(off, h, 8)) return -1; *sz = be32(h); for (int i = 0; i < 4; i++) t[i] = h[4 + i]; return 0; }
+static int fix_fhd(void)
+{
+    u8 t[4]; u32 ft, moov, msz, M_end;
+    if (p_fopen(c24_fix_path) != 0) return -2;
+    int rc = 0;
+    if (box_at(0, &ft, t) || t[0] != 'f' || t[1] != 't' || t[2] != 'y' || t[3] != 'p') goto out;
+    moov = ft; if (box_at(moov, &msz, t) || t[0] != 'm' || t[1] != 'o' || t[2] != 'o' || t[3] != 'v') goto out;
+    M_end = moov + msz;
+    for (u32 tr = moov + 8; tr + 8 <= M_end; ) {                 /* each trak */
+        u32 tsz; if (box_at(tr, &tsz, t) || tsz < 8) break;
+        if (t[0] == 't' && t[1] == 'r' && t[2] == 'a' && t[3] == 'k') {
+            u32 lv[3] = {0, 0, 0}, lvsz[3] = {0, 0, 0}, p = tr + 8, e = tr + tsz; int depth = 0;
+            static const char *const NAME[3] = { "mdia", "minf", "stbl" };
+            while (depth < 3 && p + 8 <= e) {                      /* trak -> mdia -> minf -> stbl */
+                u32 bs; if (box_at(p, &bs, t) || bs < 8) break;
+                if (t[0] == (u8)NAME[depth][0] && t[1] == (u8)NAME[depth][1] && t[2] == (u8)NAME[depth][2] && t[3] == (u8)NAME[depth][3]) { lv[depth] = p; lvsz[depth] = bs; e = p + bs; p += 8; depth++; }
+                else p += bs;
+            }
+            if (depth == 3) {                                      /* walk the stbl children */
+                u32 q = lv[2] + 8, se = lv[2] + lvsz[2], last_free = 0;
+                while (q + 8 <= se + 64) {
+                    u32 bs; if (box_at(q, &bs, t)) break;
+                    if (is_type(t) && bs >= 8) { if (t[0] == 'f' && t[1] == 'r' && t[2] == 'e' && t[3] == 'e') last_free = q; else last_free = 0;
+                        if (q + bs == se) break; q += bs; continue; }
+                    /* not a box: the defect only if it directly follows a 'free' box; find the next real box */
+                    if (!last_free || q > se) { rc = 0; goto next; }
+                    u32 n = 0;
+                    for (u32 g = 4; g <= 64; g += 4) { u32 b2; u8 t2[4]; if (box_at(q + g, &b2, t2)) break;
+                        if ((t2[0] == 's' && t2[1] == 't' && t2[2] == 't' && t2[3] == 's') || (t2[0] == 's' && t2[1] == 't' && t2[2] == 's' && t2[3] == 'c')) { n = g; break; } }
+                    if (!n) { rc = 0; goto next; }
+                    /* the children must now end exactly at the declared stbl end + n, and moov at M_end + n */
+                    u32 r = q + n, bsz;
+                    while (r < se + n) { if (box_at(r, &bsz, t) || !is_type(t) || bsz < 8) break; r += bsz; }
+                    if (r != se + n) { rc = 0; goto next; }
+                    { u8 t3[4]; u32 b3; if (box_at(M_end + n, &b3, t3) || !is_type(t3)) { rc = 0; goto next; } }
+                    /* b33: the muxer's own box sizes AND the offset table in the PANA box (absolute offsets of the
+                     * sample tables, read by the camera's player) both describe the file without these N bytes: so
+                     * the tables + udta are moved back by N (nothing else moves: the top-level 'free' box after moov
+                     * grows by N, mdat and every chunk offset stay). b32's size-only repair broke the PANA offsets. */
+                    u32 L = M_end - q;                                 /* bytes from q+n .. M_end+n */
+                    u32 tsz2; u8 tt[4]; if (box_at(M_end + n, &tsz2, tt) || tt[0] != 'f' || tt[1] != 'r' || tt[2] != 'e' || tt[3] != 'e' || tsz2 < 8) { rc = 0; goto next; }
+                    u32 wl; u8 *w = (u8 *)p_scratch(&wl);
+                    if (L > wl || L == 0) { p_fclose(); fhd_fix_dbg[2] = -7; return -7; }
+                    for (u32 o = 0; o < L; ) { u32 c = L - o > 0x8000u ? 0x8000u : L - o; if (rd_at(q + n + o, w + o, c)) { p_fclose(); return -2; } o += c; }
+                    p_fclose();
+                    if (g9r_io_open_rw(c24_fix_path) != 0) return -5;
+                    int ok = g9r_io_seek(q) == 0;
+                    for (u32 o = 0; ok && o < L; ) { u32 c = L - o > 0x8000u ? 0x8000u : L - o; ok = g9r_io_write(w + o, c) == (int)c; o += c; }
+                    { u32 v = tsz2 + n; u8 b[8] = { (u8)(v >> 24), (u8)(v >> 16), (u8)(v >> 8), (u8)v, 'f', 'r', 'e', 'e' };
+                      ok = ok && g9r_io_seek(M_end) == 0 && g9r_io_write(b, 8) == 8; }
+                    g9r_io_close();
+                    fhd_fix_dbg[0] = (int)n; fhd_fix_dbg[3] = (int)moov; fhd_fix_dbg[4] = (int)lv[2];
+                    if (ok) fhd_fix_dbg[1]++;
+                    return ok ? 1 : -6;
+                }
+            }
+        }
+next:   tr += tsz;
+    }
+    rc = 2;                                                        /* b38: consistent file; the pro PANA header stays as recorded */
+out:
+    p_fclose();
+    if (rc == 2) fhd_fix_dbg[5]++;
+    return rc;
+}
 static int fix_one(void)                      /* c24_fix_path set: 1 fixed, 2 already, 0 not ours, <0 error */
 {
     if (p_fopen(c24_fix_path) != 0) return -2;
@@ -266,7 +349,7 @@ static int fix_one(void)                      /* c24_fix_path set: 1 fixed, 2 al
 }
 static int c24_fix_file(void)
 {
-    char suf[6]; u32 id = g9r_last_shot_id(), i; int res = 0;
+    char suf[6]; u32 id = g9r_last_shot_id(), i; int res = 0, opened = 0;   /* b20: -2 when no candidate file could be opened */
     /* the last-shot counter may lag/lead the movie number; a new folder starts at file 1 (184_PANA after 183's 9993) */
     static const signed char try_d[] = { -1, 0, 1, -2, 2 };   /* owner: the counter holds the NEXT number after a movie */
     for (i = 0; i < 5; i++) { u8 c = p_peek8(0x00052f20u + i); if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) return -1; suf[i] = (char)c; }
@@ -276,45 +359,52 @@ static int c24_fix_file(void)
         if (k < sizeof try_d) file = (int)(id & 0xffff) + try_d[k]; else { folder++; file = (int)(k - sizeof try_d) + 1; }
         if (file < 1 || file > 9999 || folder > 999) continue;
         if (g9_rating_dcf_path(c24_fix_path, sizeof c24_fix_path, folder, suf, file, "MP4") < 0) continue;
-        int r = fix_one(); if (k < 5) c24_fix_dbg[1 + k] = r;
+        int fhd = fhd_rec_id || c24_fix_extra; int r = fhd ? fix_fhd() : fix_one(); if (k < 5) c24_fix_dbg[1 + k] = r; if (fhd) fhd_fix_dbg[2] = r; if (r != -2) opened = 1;
         if (r == 1) { res = 1; for (u32 j = 0; j < sizeof c24_fixed; j++) c24_fixed[j] = c24_fix_path[j]; }
         else if ((r == -5 || r == -6) && res != 1) res = r;
     }
-    return res;
+    return res == 0 && !opened ? -2 : res;
 }
 /* NOVA's slow loop: returns 0 nothing, 1 fixed, 2 already 0x12, <0 failure (-1 path, -2 open, -3/-4 no marker, -5/-6 write) */
+int p_plain_shooting(void);
+/* b20 (hardware freeze, dumps/b4_hw/stack_e34.bin): NOVA's task was blocked inside the firmware's file system (fs_read
+ * 0x317888 called from c24_fix_file) while the camera was recovering a recording it had stopped itself (card too slow)
+ * and switching to playback; the 5 s fallback sweep had run 196 times, every open failing (-2). Rules now:
+ *  - only after a recording that ended normally: the recording flag dropped AND the camera is back on its plain shooting
+ *    screen (UI app 1, screen 0x1001) and has stayed there FIX_SETTLE_MS -- never in playback, on a warning/error screen,
+ *    or during the mode change; leaving the shooting screen ends the attempt;
+ *  - a bounded burst (at most FIX_TRIES opens, 0.5 s apart), stopped by FIX_OPEN_FAILS consecutive open failures;
+ *  - no periodic sweep any more; after FIX_BAD_BURSTS bursts without success the fixer is off until the next start. */
+#define FIX_SETTLE_MS  2000u
+#define FIX_TRIES      6
+#define FIX_OPEN_FAILS 3
+#define FIX_BAD_BURSTS 3
+int c24_fix_off;
 int c24_fix_poll(void)
 {
-    /* [video-fix 10] build 9: the sweep worked but took 10-15 s. Now: at the end of a recording made in a 24.00p mode
-     * the file is tried every 0.5 s (from 0.5 s after the stop, up to 20 s) until its byte is fixed and a re-check 1 s
-     * later still reads 0x12 (the muxer rewrites moov when it closes the file); the 5 s sweep stays as a fallback. */
-    static u32 last_sweep, active_until, burst_until, next_try; static int fixed_once;
+    static u32 active_until, settle_from, next_try; static int pending, tries, open_fails, fixed_once, bad_bursts;
     u32 now = p_ticks();
     extern int og_is24c(void);
     extern int og_is24c23(void);
-    int on = c24_state == C24_2400_CROP || c24_state == C24_2400_FW || og_is24c() || og_is24c23();   /* + open gate via key 0x94 */
+    int on = c24_state == C24_2400_CROP || c24_state == C24_2400_FW || og_is24c() || og_is24c23() || c24_fix_extra;   /* + open gate via key 0x94; b32: + hidden FHD repair */
     if (on) active_until = now + 120000u;
-    static u32 last_id;
-    u32 id = g9r_last_shot_id();
-    if (p_recording()) { fix_wasrec = 1; fix_t = now; last_id = id; return 0; }
-    /* end of a recording: seen as the recording flag dropping, or (if NOVA never saw the flag, as in build 8) as the
-     * last-shot counter moving to a new file number */
-    if (fix_wasrec || (id != last_id && last_id)) { fix_wasrec = 0; if (on || (int)(active_until - now) > 0) { burst_until = now + 20000u; next_try = now + 500u; fixed_once = 0; } }
-    last_id = id;
-    if ((int)(burst_until - now) > 0) {
-        if ((int)(next_try - now) > 0) return 0;
-        int r = c24_fix_file(); c24_fix_dbg[6] = r; c24_fix_dbg[7]++;
-        next_try = now + (r == 1 ? 1000u : 500u);
-        if (r == 1) { fixed_once = 1; return 1; }                  /* toast now, re-check in 1 s */
-        if (r == 2 && fixed_once) { burst_until = now; return 0; } /* still fixed after the close: done */
-        if (r == -5 || r == -6) { burst_until = now; return r; }   /* write refused */
-        return 0;                                                  /* not there yet / still open: keep trying */
-    }
-    if (!on && (int)(active_until - now) <= 0) return 0;
-    if (now - last_sweep < 5000u) return 0;
-    last_sweep = now;
-    int r = c24_fix_file(); c24_fix_dbg[6] = r; c24_fix_dbg[7]++;
-    return (r == 1 || r == -5 || r == -6) ? r : 0;
+    if (c24_fix_off) return 0;
+    if (p_recording()) { int q = p_peek8(0x01f5d0c8u + 0x8f5); if (!fix_wasrec) fhd_rec_id = 0; if (fhd_is_hidden(q)) fhd_rec_id = q; fix_wasrec = 1; fix_t = now; pending = 0; return 0; }
+    if (fix_wasrec) { fix_wasrec = 0; if (on || fhd_rec_id || (int)(active_until - now) > 0) { pending = 1; settle_from = 0; tries = 0; open_fails = 0; fixed_once = 0; } }
+    if (!pending) return 0;
+    if (!p_plain_shooting()) { settle_from = 0; if (now - fix_t > 30000u) pending = 0; return 0; }   /* playback / warning screen / mode change */
+    if (!settle_from) { settle_from = now ? now : 1; next_try = now + FIX_SETTLE_MS; return 0; }
+    if ((int)(next_try - now) > 0) return 0;
+    int r = c24_fix_file(); c24_fix_dbg[6] = r; c24_fix_dbg[7]++; tries++;
+    next_try = now + (r == 1 ? 1000u : 500u);
+    open_fails = r == -2 ? open_fails + 1 : 0;
+    int end = 0;
+    if (r == 1) { fixed_once = 1; return 1; }                  /* toast now, re-check in 1 s */
+    if (r == 2 && fixed_once) end = 1;                         /* still fixed after the close: done */
+    else if (r == -5 || r == -6) end = 2;                      /* write refused */
+    else if (open_fails >= FIX_OPEN_FAILS || tries >= FIX_TRIES) end = 3;
+    if (end) { pending = 0; if (end != 1 && !fixed_once && ++bad_bursts >= FIX_BAD_BURSTS) c24_fix_off = 1; if (end == 1) bad_bursts = 0; }
+    return end == 2 ? r : 0;
 }
 /* [video-fix 3] the full-width sensor set alone (no aspect check, no quality change, c24_state untouched) for the
  * 24p open gate (opengate.c). on: 1 apply (exact24: 24.000 NEWREC), 0 restore. <0: refused, nothing written. */

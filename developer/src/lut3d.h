@@ -56,8 +56,9 @@ void tone_install(u8 *image, const u8 *rec);
  * clamped to 0..255 (the firmware's own clamp). 100 = unchanged, 0 = no chroma. */
 void chroma_install(u8 *image, int sat_percent);
 
-/* ---- white balance shift: scales gain index 0 (R, LIKELY) by r_percent/100 and index 3 (B, LIKELY)
- * by b_percent/100 in sections 0x0, 0x24, 0x40 and 0x274 (all copies the builders write). */
+/* ---- white balance shift: scales gain index 0 (B), 1..2 (Gb/Gr), 3 (R) by percent/100
+ * from the builder's untouched copy (+0x4c..+0x52) into +0x10, +0x2e and +0x44 (idempotent). */
 void wb_scale(u8 *image, int r_percent, int b_percent);
+void wb_scale3(u8 *image, int r_percent, int g_percent, int b_percent);
 
 #endif

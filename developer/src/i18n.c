@@ -49,6 +49,8 @@ static const glyph *font_key(int i) { static const font *const F[I18N_NFONTS] = 
 const glyph *i18n_glyph(const font *f, unsigned cp, const u8 **blob)
 {
     if (cp < 0x100) return 0;
+    if (f->g == F_XL.g && !packs[6].n) f = &F_LG;                     /* b25: no F_XL pack (mklang): the F_LG letter instead */
+    if (f->g == F_MDB.g && !packs[3].n) f = &F_MD;                    /* rc1: no F_MDB pack (mklang): the F_MD letter (same 20 px) */
     for (int i = 0; i < I18N_NFONTS; i++) {
         const pack_t *p = &packs[i]; if (!p->n || font_key(i) != f->g) continue;
         u32 lo = 0, hi = p->n;
@@ -61,7 +63,9 @@ const glyph *i18n_glyph(const font *f, unsigned cp, const u8 **blob)
 static const char LANG_PATH[] = "a:\\NOVALANG.BIN";
 #ifdef __arm__
 extern char _end[];
-static u8 *arena(u32 *len) { u32 a = ((u32)_end + 63) & ~63u; *len = 0x90f800u > a ? 0x90f800u - a : 0; return (u8 *)a; }   /* port13: up to the card dispatcher stub (fwdisp.c 0x90f800) */
+#define I18N_ARENA_END 0x0090a800u   /* b25: up to the warm-restart journal (unhook.h NJ_AT). Until b24 it ran to 0x90f800 and a
+                                        large block (ru, 74 KB) overwrote the journal at 0x90a000 */
+static u8 *arena(u32 *len) { u32 a = ((u32)_end + 63) & ~63u; *len = I18N_ARENA_END > a ? I18N_ARENA_END - a : 0; return (u8 *)a; }
 #else
 static u8 sim_arena[160 * 1024] __attribute__((aligned(64)));      /* PC simulator: the payload's free RAM, roughly */
 static u8 *arena(u32 *len) { *len = sizeof sim_arena; return sim_arena; }

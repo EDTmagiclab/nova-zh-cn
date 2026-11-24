@@ -5,7 +5,7 @@
  *        a:\NOVA13.BIN   NOVA payload built for v1.3   (= out/v13/GX80LDR_nova.BIN)
  * The SD loader copies GX80LDR.BIN to 0x800000 and calls 0x800009 at every card mount (media task). The dispatcher:
  *   1. identifies the firmware (fwid.h: four program words); unknown firmware -> returns, nothing happens;
- *   2. copies a small position-independent stub + parameters to 0x90f800 (free RAM above every NOVA image, below the PC
+ *   2. copies a small position-independent stub + parameters to 0x90ff00 (free RAM above every NOVA image, below the PC
  *      tools' area at 0x910000), makes it executable (D-cache clean to PoU, I-cache + branch predictor invalidate);
  *   3. the stub reads NOVA12.BIN or NOVA13.BIN with that firmware's own file API (fs_open/fs_read/fs_close, fwid.h) to
  *      0x800000 (max 1 MiB, as the loader), checks the GXLD magic, cleans/invalidates the caches over the image and calls
@@ -14,12 +14,17 @@
  * nova_payload.ld reserves the payload's first 2 KiB for the header and nova_entry (never executed by NOVA's task), and
  * the dispatcher is asserted to fit in it; the stub then re-reads the same payload (identical bytes, as the loader itself
  * does without a dispatcher) and nova_entry sees its task alive and returns.
+ * b18: before step 2, uh_run() (unhook.h) restores every hook site of the previous NOVA instance (power-switch restart:
+ * RAM and therefore every patch survive, NOVA's task does not).
  * If the matching NOVA file is missing, the stub returns before anything was overwritten except 0x800000.. by a failed
  * read (nothing is called then).  Version-independent file: port13 never rewrites it. */
 #include "fwid.h"
+#include "unhook.h"                                /* b18: warm restart (power switch keeps RAM) */
 typedef unsigned int u32;
 typedef struct { u32 fs_open, fs_read, fs_close, dst, max, entry, arg, magic; char path[16]; } disp_par;
-#define STUB_AT 0x0090f800u                 /* stub (<= 0x400) + parameters at +0x400 */
+#define STUB_AT 0x0090ff00u                 /* b25: stub (<= 0xc0) + parameters at +0xc0, up to 0x90fff0 (b18-b24: 0x90f800 / +0x400;
+                                               the warm-restart journal now runs up to 0x90ff00, unhook.h) */
+#define PAR_OFF 0xc0u
 extern const char fwdisp_stub_start[], fwdisp_stub_end[];
 /* the stub: r0 = disp_par *.  Position independent (no literal pool, no absolute address). */
 __attribute__((naked, section(".text.stub"))) void fwdisp_stub(void)
@@ -63,15 +68,21 @@ __attribute__((section(".text.entry"))) int fwdisp_entry(void *arg)
 {
     int fw = fwid_detect();
     if (fw != 12 && fw != 13) return -199;                             /* unknown firmware: stay out */
+    if (uh_run(fw) < 0) return 1;                  /* b20: a journalled NOVA task is alive (card re-inserted / swapped while NOVA
+                                                      runs): load NOTHING (b18 re-read the payload over the running image;
+                                                      a different build on a swapped card would have crashed the camera) */
+    /* b18: undo every hook of the previous NOVA while its code is still intact
+                                                      (the loader only overwrote 0x800000.. with this file); no-op while a
+                                                      journalled NOVA task is alive (card re-inserted), see unhook.h */
     const u32 *fs = fw == 12 ? FWID_FS_V12 : FWID_FS_V13;
     u32 n = (u32)(fwdisp_stub_end - fwdisp_stub_start);
     volatile char *d = (volatile char *)STUB_AT; const char *s = fwdisp_stub_start;
     for (u32 i = 0; i < n; i++) d[i] = s[i];
-    disp_par *p = (disp_par *)(STUB_AT + 0x400);
+    disp_par *p = (disp_par *)(STUB_AT + PAR_OFF);
     p->fs_open = fs[0] | 1; p->fs_read = fs[1] | 1; p->fs_close = fs[2] | 1;
     p->dst = 0x800000u; p->max = 0x100000u; p->entry = 0x800009u; p->arg = (u32)arg; p->magic = 0x444c5847u;
     const char *name = fw == 12 ? "a:\\NOVA12.BIN" : "a:\\NOVA13.BIN";
     for (int i = 0; i < 16; i++) { p->path[i] = name[i]; if (!name[i]) break; }
-    cache_sync(STUB_AT, 0x400 + sizeof *p);
+    cache_sync(STUB_AT, PAR_OFF + sizeof *p);
     return ((int (*)(disp_par *))(STUB_AT | 1))(p);
 }

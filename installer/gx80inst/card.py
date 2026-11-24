@@ -23,10 +23,12 @@ LOADER_FILE = "GX80LDR.BIN"
 
 
 def _nova_card():
-    d = str(paths.DIST_DIR)
-    if d not in sys.path:
-        sys.path.insert(0, d)
-    import nova_card  # release tool in tools/release/ (used unchanged)
+    # nova_card.py, the project's release tool (used unchanged): next to the engine in the app; in a checkout it is
+    # in dist/ (maintainer's tree) or tools/release/ (the NOVA repository)
+    for d in (str(paths.INSTALLER_DIR), str(paths.DIST_DIR), str(paths.INSTALLER_DIR.parent / "tools" / "release")):
+        if d not in sys.path:
+            sys.path.append(d)
+    import nova_card
     return nova_card
 
 
@@ -48,6 +50,9 @@ def plan_files(t: Targets, prof: dict, purpose: str) -> tuple[list, list]:
         if purpose != "restore" and p["result_state"] == "installed":
             writes.append((LOADER_FILE, "test payload (loader/payload_a.bin)", test_payload(prof),
                            prof["test_payload"]["sha256"], None))
+    elif purpose == "loader-test":      # repair: only the test file the camera's SD loader runs at power-on
+        writes.append((LOADER_FILE, "test payload (loader/payload_a.bin)", test_payload(prof),
+                       prof["test_payload"]["sha256"], None))
     elif purpose != "final":
         raise InstallerError(f"unknown card purpose {purpose!r}")
     return writes, None
@@ -94,6 +99,147 @@ def find_cards(system: Optional[str] = None, roots=None) -> list[Path]:
     return [Path(r) for r in roots if has_dcim(r)]
 
 
+def unmounted_removables(lsblk_json: str) -> list[str]:
+    """Device paths of removable FAT/exFAT volumes that are not mounted (the output of `lsblk -J`). Pure function."""
+    import json
+    try:
+        devices = json.loads(lsblk_json).get("blockdevices", [])
+    except (ValueError, AttributeError):
+        return []
+    found: list[str] = []
+
+    def walk(node, removable=False):
+        rm = node.get("rm")
+        removable = removable or rm is True or str(rm) == "1"
+        mounts = node.get("mountpoints")
+        mounted = bool(node.get("mountpoint")) or any(m for m in (mounts or []) if m)
+        if removable and node.get("fstype") in ("vfat", "exfat") and not mounted and node.get("path"):
+            found.append(node["path"])
+        for child in node.get("children") or []:
+            walk(child, removable)
+
+    for d in devices:
+        walk(d)
+    return found
+
+
+def mount_removables(run=None, which=None) -> list[str]:
+    """Linux: mount the camera's card when the desktop does not do it by itself (minimal desktops, window managers).
+    Uses udisksctl, which needs no password for a local session. Returns the devices it mounted."""
+    import platform
+    import shutil
+    import subprocess
+    if platform.system() != "Linux":
+        return []
+    run = run or subprocess.run
+    which = which or shutil.which
+    if not which("lsblk") or not which("udisksctl"):
+        return []
+    try:
+        out = run(["lsblk", "-J", "-p", "-o", "NAME,PATH,RM,FSTYPE,MOUNTPOINT,TYPE"], capture_output=True, text=True,
+                  timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    mounted = []
+    for dev in unmounted_removables(out.stdout or ""):
+        try:
+            r = run(["udisksctl", "mount", "-b", dev, "--no-user-interaction"], capture_output=True, text=True,
+                    timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if r.returncode == 0:
+            mounted.append(dev)
+    return mounted
+
+
+# File systems of ordinary disks. A camera card is FAT32 or exFAT, so a volume with one of these is never offered.
+DISK_FILESYSTEMS = {"ntfs", "ntfs3", "ntfs-3g", "ext2", "ext3", "ext4", "btrfs", "xfs", "zfs", "apfs", "hfs", "hfsplus",
+                    "refs", "f2fs", "jfs", "reiserfs"}
+
+
+def filesystem_of(path, system: Optional[str] = None, mounts_text: Optional[str] = None) -> Optional[str]:
+    """Best effort name of the file system the folder is the root of (lower case), or None when unknown."""
+    import platform
+    system = system or platform.system()
+    p = str(path)
+    if system == "Windows":
+        try:
+            import ctypes
+            name = ctypes.create_unicode_buffer(64)
+            fs = ctypes.create_unicode_buffer(64)
+            ok = ctypes.windll.kernel32.GetVolumeInformationW(ctypes.c_wchar_p(p), name, 64, None, None, None, fs, 64)
+            return fs.value.lower() if ok else None
+        except (AttributeError, OSError):
+            return None
+    if system == "Linux":
+        try:
+            text = mounts_text if mounts_text is not None else Path("/proc/mounts").read_text()
+        except OSError:
+            return None
+        for line in text.splitlines():
+            parts = line.split()
+            if len(parts) >= 3 and parts[1].replace("\\040", " ") == p:
+                return parts[2].lower()
+    return None
+
+
+def describe_card(path, system: Optional[str] = None, mounts_text: Optional[str] = None,
+                  photo_limit: int = 9999) -> dict:
+    """What the user sees to recognise the card: name, size, free space, number of photos, where it is mounted."""
+    p = Path(str(path))
+    info = {"path": str(p), "name": p.name or str(p), "fs": filesystem_of(p, system, mounts_text),
+            "total": None, "free": None, "photos": 0}
+    try:
+        u = shutil.disk_usage(p)
+        info["total"], info["free"] = u.total, u.free
+    except OSError:
+        pass
+    n = 0
+    try:
+        for dirpath, _dirs, files in os.walk(os.path.join(str(p), "DCIM")):
+            n += sum(1 for f in files if not f.startswith("."))
+            if n >= photo_limit:
+                break
+    except OSError:
+        pass
+    info["photos"] = n
+    return info
+
+
+def _size_text(n) -> str:
+    if n is None:
+        return "?"
+    return f"{n / 1e9:.0f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB"
+
+
+def card_label(info: dict) -> str:
+    """One line for the drop-down: LUMIX: 58 GB card, 58 GB free, 3 photos (/run/media/me/LUMIX)."""
+    photos = f"{info['photos']}{'+' if info['photos'] >= 9999 else ''} photo{'s' if info['photos'] != 1 else ''}"
+    fs = f", {info['fs']}" if info.get("fs") else ""
+    return (f"{info['name']}: {_size_text(info['total'])} card, {_size_text(info['free'])} free, {photos}{fs} "
+            f"({info['path']})")
+
+
+def candidate_cards(finder=None, system: Optional[str] = None, mounts_text: Optional[str] = None) -> list[dict]:
+    """The volumes to offer: every folder the finder returns (it has a DCIM folder), described, minus those on an
+    ordinary disk's file system. Never offers the system disk."""
+    out = []
+    for c in (finder or find_cards_mounting)():
+        info = describe_card(c, system, mounts_text)
+        if info["fs"] in DISK_FILESYSTEMS:
+            continue
+        out.append(info)
+    return out
+
+
+def find_cards_mounting() -> list[Path]:
+    """find_cards(), and on Linux, when none is mounted, mount the removable volumes and look again."""
+    cards = find_cards()
+    if not cards and mount_removables():
+        cards = find_cards()
+    return cards
+
+
 def check_ready(card: Path, need: int) -> list[str]:
     """Plain-language problems that stop the card step, each with its fix. Empty list = ready."""
     card = Path(card)
@@ -131,8 +277,116 @@ def stamp() -> str:
     return _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
 
 
+LAST_SETTLE = ""        # what the last prepare() did to the card at the end: "ejected" or "synced"
+
+
+def verify_card_files(card, expected) -> list[str]:
+    """Problems (plain language) with the files expected on the card [(name, sha256)]; leftovers of an interrupted
+    write ('*.novatmp') count as problems. Empty list = as written."""
+    nc = _nova_card()
+    probs = []
+    for name, digest in expected:
+        p = nc.card_path_of(Path(card), name)
+        if p is None:
+            probs.append(f"{name} is not on the card")
+        elif sha_file(p) != digest:
+            probs.append(f"{name} on the card is not what was written")
+    try:
+        for e in os.scandir(card):
+            if e.name.upper().endswith(".NOVATMP"):
+                probs.append(f"{e.name} is a leftover of a write that did not finish")
+    except OSError as e:
+        probs.append(f"the card cannot be read: {e}")
+    return probs
+
+
+def _nova_status_problems(card, nc) -> list[str]:
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = nc.main(["status", str(card)])
+    return [] if rc == 0 else ["the NOVA files on the card do not match the release: " + " ".join(buf.getvalue().split())[:200]]
+
+
+def settle_card(card, expected, ui, nova: bool = False, run=None, which=None, system=None) -> str:
+    """Get everything onto the card for real, then eject it. Returns "ejected" or "synced".
+
+    A card taken out of the computer without being ejected can lose what was written last (the rename of the last
+    file did exactly that on 2026-11-23: the camera's loader then found no GX80LDR.BIN). So after writing:
+      * everything is flushed to the device (sync);
+      * Linux: the card is unmounted, mounted again and the files are CHECKED again from what really is on it, then
+        it is unmounted and the reader powered off. This is the only check that proves the data is on the card;
+      * macOS / Windows: flushed and ejected as far as the system allows (not yet tested there)."""
+    import platform
+    import re
+    import shutil
+    import subprocess
+    system = system or platform.system()
+    run = run or subprocess.run
+    which = which or shutil.which
+    if hasattr(os, "sync"):
+        os.sync()
+
+    def out(cmd, timeout=60):
+        try:
+            r = run(cmd, capture_output=True, text=True, timeout=timeout)
+            return r.returncode, (r.stdout or "").strip()
+        except (OSError, subprocess.SubprocessError):
+            return 1, ""
+
+    if system == "Linux" and which("udisksctl") and which("findmnt") and which("lsblk"):
+        # Only a volume that IS the card: the folder must be the mount point itself and the file system FAT or exFAT.
+        # (findmnt --target also answers for a folder somewhere on a system disk; that must never be unmounted.)
+        import shlex
+        rc, info = out(["findmnt", "-n", "-P", "-o", "SOURCE,TARGET,FSTYPE", "--target", str(card)])
+        fields = dict(kv.split("=", 1) for kv in shlex.split(info) if "=" in kv) if rc == 0 and info else {}
+        src = fields.get("SOURCE", "")
+        is_card = (src.startswith("/dev/") and fields.get("FSTYPE") in ("vfat", "exfat")
+                   and os.path.realpath(fields.get("TARGET", "")) == os.path.realpath(str(card)))
+        if is_card:
+            rc, parent = out(["lsblk", "-no", "PKNAME", src])
+            parent = f"/dev/{parent.splitlines()[0]}" if rc == 0 and parent else None
+            if out(["udisksctl", "unmount", "-b", src, "--no-user-interaction"])[0] == 0:
+                rc, text = out(["udisksctl", "mount", "-b", src, "--no-user-interaction"])
+                m = re.search(r" at (.+?)\.?$", text) if rc == 0 else None
+                if m:
+                    again = Path(m.group(1))
+                    probs = verify_card_files(again, expected)
+                    if nova:
+                        probs += _nova_status_problems(again, _nova_card())
+                    if probs:
+                        raise InstallerError("After flushing the card, what is on it is not what was written: "
+                                             + "; ".join(probs) + ". Do not use this card for the update; run this "
+                                             "step again (or try another card).", EXIT_WRITE)
+                    ui.say("  checked again after unmounting and mounting the card: all files are on it")
+                    out(["udisksctl", "unmount", "-b", src, "--no-user-interaction"])
+                else:
+                    ui.say("  (the card could not be mounted again to check it; it was flushed when unmounted)")
+                if parent:
+                    out(["udisksctl", "power-off", "-b", parent, "--no-user-interaction"])
+                return "ejected"
+        return "synced"
+    if system == "Darwin":
+        return "ejected" if out(["diskutil", "eject", str(card)])[0] == 0 else "synced"
+    if system == "Windows":
+        import time
+        drive = (str(card)[:2] if len(str(card)) >= 2 and str(card)[1] == ":" else "")
+        if drive:
+            out(["powershell", "-NoProfile", "-Command",
+                 f"(New-Object -comObject Shell.Application).Namespace(17).ParseName('{drive}').InvokeVerb('Eject')"],
+                timeout=30)
+            for _ in range(10):
+                if not os.path.isdir(drive + "\\"):
+                    return "ejected"
+                time.sleep(0.5)
+    return "synced"
+
+
 def prepare(t: Targets, prof: dict, card: Path, purpose: str, ui, dry_run: bool = False, force: bool = False,
             nova_zip: Optional[Path] = None, confirm: bool = True) -> int:
+    global LAST_SETTLE
+    LAST_SETTLE = ""
     nc = _nova_card()
     card = Path(card)
     writes, _ = plan_files(t, prof, purpose)
@@ -157,6 +411,9 @@ def prepare(t: Targets, prof: dict, card: Path, purpose: str, ui, dry_run: bool 
             if up == prof["card_name"].upper():
                 holds.append(f)
             elif up == LOADER_FILE and sha_file(f) == tp_sha:
+                holds.append(f)
+        elif purpose == "loader-test":
+            if up.endswith(".NOVATMP"):        # a file whose rename never reached the card
                 holds.append(f)
         else:
             holds.append(f)     # the owner flashed with nothing else in the card root
@@ -217,7 +474,12 @@ def prepare(t: Targets, prof: dict, card: Path, purpose: str, ui, dry_run: bool 
             ui.raw("    | " + line)
         if rc != 0:
             raise InstallerError(f"nova_card.py install failed (exit {rc})", EXIT_WRITE if rc == 3 else EXIT_VERIFY)
-    ui.say("Card ready. Eject it safely before removing it from the computer.")
+    ui.say("Making sure everything has reached the card ...")
+    LAST_SETTLE = settle_card(card, [(name, digest) for name, _, _, digest, _ in writes], ui,
+                              nova=(purpose == "final" and bool(nova_zip)))
+    ui.say("Card ready. " + ("It was flushed, checked again and ejected: take it out of the computer."
+                             if LAST_SETTLE == "ejected" else
+                             "Eject it safely before removing it from the computer."))
     return 0
 
 
@@ -231,8 +493,10 @@ def nova_release_matches(prof: dict, nova_zip: Path) -> None:
             m = json.loads(z.read("NOVA-MANIFEST.json").decode("utf-8"))
     except (OSError, KeyError, ValueError, zipfile.BadZipFile) as e:
         raise InstallerError(f"{nova_zip} is not a NOVA release ({e}).", EXIT_START) from None
-    fw = str(m.get("firmware", "1.2"))
-    if fw != prof["label"]:
+    fw = m.get("firmware", "1.2")
+    fws = [str(x) for x in fw] if isinstance(fw, list) else [str(fw)]     # a list: card-dispatcher release (1.2 + 1.3)
+    fw = " / ".join(fws)
+    if prof["label"] not in fws:
         raise InstallerError(f"This NOVA release ({m.get('version', '?')}) is built for camera firmware {fw}, but "
                              f"the camera has firmware {prof['label']}. Fix: download the NOVA release for firmware "
                              f"{prof['label']}. The card was left without NOVA.", EXIT_START)

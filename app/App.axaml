@@ -1,0 +1,130 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Gx80Installer.Converters"
+             x:Class="Gx80Installer.App"
+             RequestedThemeVariant="Default">
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="24,12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="14.5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentHover}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Accent}" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="Button.secondary">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="22,11" />
+      <Setter Property="FontSize" Value="14.5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.secondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource HoverFill}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    </Style>
+    <Style Selector="Button.big">
+      <Setter Property="FontSize" Value="16.5" />
+      <Setter Property="Padding" Value="32,15" />
+      <Setter Property="CornerRadius" Value="12" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="#D9381E" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="32,15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="16.5" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#B92D16" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.danger:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#D9381E" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="Button.option">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorder}" />
+      <Setter Property="BorderThickness" Value="1.5" />
+      <Setter Property="CornerRadius" Value="12" />
+      <Setter Property="Padding" Value="20,14" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="FontSize" Value="15" />
+    </Style>
+    <Style Selector="TextBlock.current">
+      <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+      <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+    <Style Selector="TextBlock.muted"><Setter Property="Foreground" Value="{DynamicResource TextMuted}" /></Style>
+  </Application.Styles>
+
+  <Application.Resources>
+   <ResourceDictionary>
+    <conv:NullToUnset x:Key="NullToUnset" />
+    <conv:NotConverter x:Key="Not" />
+    <LinearGradientBrush x:Key="RailBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#0E111A" Offset="0" />
+      <GradientStop Color="#1A2036" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="StarBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#9DB4FF" Offset="0" />
+      <GradientStop Color="#4F7CFF" Offset="1" />
+    </LinearGradientBrush>
+    <ResourceDictionary.ThemeDictionaries>
+      <ResourceDictionary x:Key="Light">
+        <Color x:Key="AppBackgroundColor">#F4F5FA</Color>
+        <SolidColorBrush x:Key="AppBackground" Color="#F4F5FA" />
+        <SolidColorBrush x:Key="CardBackground" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="CardBorder" Color="#E2E5EE" />
+        <SolidColorBrush x:Key="TextMuted" Color="#6B7280" />
+        <SolidColorBrush x:Key="HoverFill" Color="#F0F3FF" />
+        <SolidColorBrush x:Key="Accent" Color="#3F6BF0" />
+        <SolidColorBrush x:Key="AccentHover" Color="#2F57D6" />
+      </ResourceDictionary>
+      <ResourceDictionary x:Key="Dark">
+        <Color x:Key="AppBackgroundColor">#13151C</Color>
+        <SolidColorBrush x:Key="AppBackground" Color="#13151C" />
+        <SolidColorBrush x:Key="CardBackground" Color="#1C1F2A" />
+        <SolidColorBrush x:Key="CardBorder" Color="#2B3040" />
+        <SolidColorBrush x:Key="TextMuted" Color="#9AA3B5" />
+        <SolidColorBrush x:Key="HoverFill" Color="#232842" />
+        <SolidColorBrush x:Key="Accent" Color="#5A86FF" />
+        <SolidColorBrush x:Key="AccentHover" Color="#7399FF" />
+      </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+   </ResourceDictionary>
+  </Application.Resources>
+</Application>

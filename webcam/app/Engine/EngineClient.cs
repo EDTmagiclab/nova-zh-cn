@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: GPL-2.0-only
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Threading.Tasks;
+
+namespace NovaWebcam.Engine;
+
+/// <summary>One message from the webcam engine (see engine/gx80webcam/engine.py for the protocol).</summary>
+public sealed record EngineMessage(string Type, JsonElement Json)
+{
+    public string Str(string name, string def = "") =>
+        Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? def : def;
+    public int Int(string name, int def = 0) =>
+        Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : def;
+    public double Num(string name, double def = 0) =>
+        Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : def;
+    public List<JsonElement> Array(string name)
+    {
+        var r = new List<JsonElement>();
+        if (Json.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array)
+            foreach (var x in v.EnumerateArray()) r.Add(x);
+        return r;
+    }
+}
+
+/// <summary>Starts the webcam engine (a hidden helper program) and talks to it in JSON lines.</summary>
+public sealed class EngineClient : IDisposable
+{
+    private Process? _proc;
+    private readonly object _writeLock = new();
+    public event Action<EngineMessage>? Message;
+    public event Action<int, string>? Exited;
+    public bool Running => _proc is { HasExited: false };
+
+    /// <summary>GX80_ENGINE_CMD (development), the engine shipped next to the app, then the development tree.</summary>
+    public static (string file, List<string> args, string workDir) Locate()
+    {
+        var env = Environment.GetEnvironmentVariable("GX80_ENGINE_CMD");
+        if (!string.IsNullOrWhiteSpace(env))
+        {
+            var parts = env.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var wd = Environment.GetEnvironmentVariable("GX80_ENGINE_DIR") ?? Directory.GetCurrentDirectory();
+            var a = new List<string>(parts[1..]) { "-m", "gx80webcam", "engine" };
+            return (parts[0], a, wd);
+        }
+        var baseDir = AppContext.BaseDirectory;
+        var pyRel = OperatingSystem.IsWindows() ? Path.Combine("python", "python.exe") : Path.Combine("python", "bin", "python3");
+        foreach (var engineDir in new[] { Path.Combine(baseDir, "engine"),
+                                           Path.GetFullPath(Path.Combine(baseDir, "..", "Resources", "engine")) })
+        {
+            var py = Path.Combine(engineDir, pyRel);
+            if (File.Exists(py) && Directory.Exists(Path.Combine(engineDir, "gx80webcam")))
+                return (py, new List<string> { "-W", "ignore", "-m", "gx80webcam", "engine" }, engineDir);
+        }
+        for (var d = new DirectoryInfo(baseDir); d != null; d = d.Parent)
+        {
+            var eng = Path.Combine(d.FullName, "engine");
+            if (File.Exists(Path.Combine(eng, "gx80webcam", "__main__.py")))
+                return (OperatingSystem.IsWindows() ? "python" : "python3",
+                        new List<string> { "-W", "ignore", "-m", "gx80webcam", "engine" }, eng);
+        }
+        throw new FileNotFoundException("The webcam engine was not found next to the application.");
+    }
+
+    public void Start()
+    {
+        var (file, args, wd) = Locate();
+        var psi = new ProcessStartInfo(file)
+        {
+            WorkingDirectory = wd,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        psi.Environment["PYTHONUNBUFFERED"] = "1";
+        psi.Environment["PYTHONUTF8"] = "1";
+        psi.Environment["PYTHONDONTWRITEBYTECODE"] = "1";
+        psi.Environment["PYTHONNOUSERSITE"] = "1";
+        _proc = Process.Start(psi) ?? throw new InvalidOperationException("The engine could not be started.");
+        var stderr = new StringBuilder();
+        _proc.ErrorDataReceived += (_, e) => { if (e.Data != null) lock (stderr) { stderr.AppendLine(e.Data); if (stderr.Length > 4000) stderr.Remove(0, stderr.Length - 4000); } };
+        _proc.BeginErrorReadLine();
+        var proc = _proc;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string? line;
+                while ((line = await proc.StandardOutput.ReadLineAsync()) != null)
+                {
+                    if (line.Length == 0) continue;
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(line);
+                        var root = doc.RootElement.Clone();
+                        Message?.Invoke(new EngineMessage(root.GetProperty("t").GetString() ?? "", root));
+                    }
+                    catch (JsonException) { }
+                }
+            }
+            catch (Exception) { }
+            await Task.Run(() => proc.WaitForExit());
+            string err; lock (stderr) err = stderr.ToString();
+            Exited?.Invoke(proc.ExitCode, err);
+        });
+    }
+
+    public void Send(object o)
+    {
+        if (_proc is not { HasExited: false }) return;
+        var line = JsonSerializer.Serialize(o);
+        lock (_writeLock)
+        {
+            try { _proc.StandardInput.WriteLine(line); _proc.StandardInput.Flush(); } catch (IOException) { }
+        }
+    }
+
+    public void StartStream(string res, bool test, bool hud) =>
+        Send(new Dictionary<string, object> { ["t"] = "start", ["res"] = res, ["test"] = test, ["hud"] = hud });
+    public void StopStream() => Send(new Dictionary<string, object> { ["t"] = "stop" });
+    public void RequestHelp() => Send(new Dictionary<string, object> { ["t"] = "help" });
+    public void RequestEnv() => Send(new Dictionary<string, object> { ["t"] = "env" });
+
+    /// <summary>Ask the engine to stop the camera-side stream and exit; wait briefly so that the camera is left tidy.</summary>
+    public void Quit(int waitMs = 7000)
+    {
+        Send(new Dictionary<string, object> { ["t"] = "quit" });
+        try { _proc?.WaitForExit(waitMs); } catch { }
+        try { if (_proc is { HasExited: false }) _proc.Kill(); } catch { }
+    }
+
+    public void Dispose()
+    {
+        try { if (_proc is { HasExited: false }) _proc.StandardInput.Close(); } catch { }
+    }
+}

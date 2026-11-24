@@ -11,6 +11,7 @@ int   p_file_write(const char *path, const void *src, u32 len);
 int   p_fopen(const char *path);                             /* one sequential read stream at a time: 0 = ok */
 int   p_fread(void *dst, u32 len); void p_fclose(void);
 int   p_fseek(u32 off);                                      /* position the open stream (from the start); 0 = ok */
+int   p_fsize(void);                                         /* b25: size of the open stream, -1 unknown */
 int   p_file_remove(const char *path);                       /* 0 = removed (fs_remove 0x2da8a6) */
 /* memory (build 2, README "Memory"): FAR = the free tail of the firmware image below the SD monitor (0x7dd300..0x800000,
  * never referenced by the firmware, NOLOAD: not part of NOVA.BIN, contents undefined at start); p_lease = a block of

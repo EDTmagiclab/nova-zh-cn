@@ -1,6 +1,5 @@
-"""Command line, one-line results, the failure screen, launchers (static checks, and real runs where this PC can:
-POSIX sh for the Linux/macOS launchers, Wine's cmd for the Windows .bat), byte-compilation under every Python
-interpreter on this PC, Python-3.8 syntax compatibility, and a dependency audit (standard library only)."""
+"""Command line, one-line results, the failure screen, byte-compilation under every Python interpreter on this PC,
+Python-3.8 syntax compatibility, and a dependency audit (the engine uses only the Python standard library)."""
 import ast
 import glob
 import os
@@ -79,82 +78,6 @@ class TestCLI(unittest.TestCase):
         self.assertNotIn("Traceback", r.stdout)
 
 
-class TestLaunchers(unittest.TestCase):
-    def test_posix_launchers_parse(self):
-        for f in ("install-linux.sh", "install-macos.command"):
-            for shell in [s for s in ("sh", "bash", "dash") if shutil.which(s)]:
-                r = subprocess.run([shell, "-n", str(INSTALLER / f)], stdout=subprocess.PIPE,
-                                   stderr=subprocess.STDOUT, text=True)
-                self.assertEqual(r.returncode, 0, f"{shell} {f}: {r.stdout}")
-
-    @unittest.skipUnless(shutil.which("shellcheck"), "shellcheck not installed on this PC")
-    def test_shellcheck(self):
-        r = subprocess.run(["shellcheck", "-s", "sh", str(INSTALLER / "install-linux.sh"),
-                            str(INSTALLER / "install-macos.command")], stdout=subprocess.PIPE, text=True)
-        self.assertEqual(r.returncode, 0, r.stdout)
-
-    def test_line_endings(self):
-        self.assertIn(b"\r\n", (INSTALLER / "install-windows.bat").read_bytes())
-        self.assertNotIn(b"\r\n".replace(b"\n", b""), (INSTALLER / "install-windows.bat").read_bytes()
-                         .replace(b"\r\n", b""))      # no lone CR
-        for f in ("install-linux.sh", "install-macos.command"):
-            self.assertNotIn(b"\r", (INSTALLER / f).read_bytes(), f)
-            self.assertTrue((INSTALLER / f).read_bytes().startswith(b"#!/bin/sh\n"), f)
-            self.assertTrue(os.access(INSTALLER / f, os.X_OK), f + " is not executable")
-
-    def test_bat_structure(self):
-        """Static review aid: every goto/call target exists, parentheses balance, no unescaped ( ) inside echo
-        within a block, the venv and pinned libusb are used, and the exit code is passed on."""
-        text = (INSTALLER / "install-windows.bat").read_text()
-        labels = set(re.findall(r"^:(\w+)", text, re.M))
-        for t in re.findall(r"goto\s+:?(\w+)", text, re.I):
-            self.assertIn(t, labels | {"eof"}, t)
-        depth = 0
-        for line in text.splitlines():
-            s = re.sub(r"\^.", "", line)
-            if s.lstrip().lower().startswith(("rem", "echo")):
-                s = s.split("echo", 1)[0] if "echo" in s.lower() and not s.rstrip().endswith("(") else s
-            depth += s.count("(") - s.count(")")
-            self.assertGreaterEqual(depth, 0, line)
-        self.assertEqual(depth, 0)
-        self.assertIn("libusb-package==1.0.26.4", text)
-        self.assertIn("--require-hashes", text)
-        self.assertIn("exit /b %CODE%", text)
-
-    @unittest.skipUnless(shutil.which("sh") and os.name != "nt", "needs a POSIX sh")
-    def test_linux_launcher_without_python(self):
-        """Simulated PC without Python: PATH holds only the basic tools the launcher needs."""
-        bindir = fresh("nopython")
-        for tool in ("dirname", "id", "grep", "ls", "printf", "sudo", "udevadm", "cp"):
-            p = shutil.which(tool)
-            if p:
-                os.symlink(p, bindir / tool)
-        sh = shutil.which("sh")
-        r = subprocess.run([sh, str(INSTALLER / "install-linux.sh"), "selftest"], env={"PATH": str(bindir)},
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, input="", timeout=60)
-        self.assertEqual(r.returncode, 2, r.stdout)
-        self.assertIn("Python 3.8 or newer is needed", r.stdout)
-
-    @unittest.skipUnless(shutil.which("sh") and os.name != "nt", "needs a POSIX sh")
-    def test_linux_launcher_runs_selftest(self):
-        r = subprocess.run(["sh", str(INSTALLER / "install-linux.sh"), "selftest"], env=ENV,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, input="n\n", timeout=600)
-        self.assertIn(r.returncode, (0, 2), r.stdout)
-        self.assertIn("Finished", r.stdout)
-
-    @unittest.skipUnless(shutil.which("wine") and (WINEPREFIX / "system.reg").exists(),
-                         "wine (with a prepared prefix in tmp/dist_work/wineprefix) not available")
-    def test_bat_under_wine_without_python(self):
-        """REAL run of the .bat by Wine's cmd.exe (a Windows-compatible interpreter, not Windows itself). The Wine
-        prefix has no Python, so the launcher must stop with the plain message and exit code 2."""
-        env = dict(ENV, WINEPREFIX=str(WINEPREFIX), WINEDEBUG="-all")
-        r = subprocess.run(["wine", "cmd", "/c", "install-windows.bat"], cwd=str(INSTALLER), env=env,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, input="\r\n", timeout=300,
-                           errors="replace")
-        self.assertIn("Python 3.8 or newer is needed", r.stdout)
-        self.assertEqual(r.returncode, 2, r.stdout)
-
-
 class TestPythonPortability(unittest.TestCase):
     SOURCES = sorted(glob.glob(str(INSTALLER / "gx80inst" / "*.py")))
 
@@ -189,7 +112,7 @@ class TestPythonPortability(unittest.TestCase):
     @unittest.skipUnless(hasattr(sys, "stdlib_module_names"), "needs Python 3.10+ to list the standard library")
     def test_dependency_audit_stdlib_only(self):
         std = set(sys.stdlib_module_names)
-        allowed = {"gx80inst", "libusb_package",                 # optional wheel, launchers on Windows/macOS
+        allowed = {"gx80inst", "libusb_package",                 # optional wheel (the app ships its own libusb)
                    "gx80_usb_probe", "gx80_ram_patch", "gx80_policy_probe", "gx80_sign", "nova_card"}  # project files
         for f in self.SOURCES:
             for node in ast.walk(ast.parse(Path(f).read_text(encoding="utf-8"))):
@@ -208,7 +131,7 @@ class TestPythonPortability(unittest.TestCase):
                 self.assertIn("lumix-firmware-research", m.group(0), f"{f}: {m.group(0)} (only a read-only fallback)")
 
     def test_pinned_hashes_file(self):
-        req = (INSTALLER / "requirements-launcher.txt").read_text()
+        req = (INSTALLER / "libusb-pins.txt").read_text()
         self.assertIn("libusb-package==1.0.26.4", req)
         self.assertGreaterEqual(req.count("--hash=sha256:"), 3)
 

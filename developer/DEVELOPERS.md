@@ -11,6 +11,8 @@ camera, how to run the tests, and how to add a language or make a release.
 
 ## Contents
 
+**Installer:** see [INSTALLER.md](INSTALLER.md) (architecture, protocol, safety rules, build, tests).
+
 1. [Repository map](#1-repository-map)
 2. [Requirements](#2-requirements)
 3. [Building NOVA](#3-building-nova)
@@ -45,9 +47,10 @@ developer/
   emu.py              the big Unicorn scenario test: the real NOVA binary against the real firmware
   TESTPLAN.md         hardware test plan (safest steps first)
   docs/DESIGN.md      design notes of NOVA's own menu (M-Film style)
-  docs/ENGINEERING-NOTES.md   the developers' build-by-build notebook (memory maps, hook sites, decisions)
-installer/            first-time installer (Python; launchers for Windows, macOS, Linux)
-tools/release/        make_release.py, nova_card.py, test_dist.py, RELEASING.md, CHANGELOG.md
+  docs/ENGINEERING-NOTES.md   my build-by-build engineering notebook (memory maps, hook sites, decisions)
+installer/            installer engine (Python, standard library only), project files, tests: see INSTALLER.md
+app/                  native installer app (C# / Avalonia 11, .NET 8; Windows, macOS, Linux)
+tools/release/        make_release.py, build_installers.py, nova_card.py, test_dist.py, RELEASING.md, CHANGELOG.md
 tools/webcam/         gx80cam.py: PC side of the USB webcam
 docs/                 user guide and images
 site/                 static project website (GitHub Pages)
@@ -63,7 +66,8 @@ Everything in `developer/` is run **from `developer/`**.
 | the PC simulator | a C compiler (`cc`), Python 3 with **Pillow** for the screenshot scripts |
 | generators | Python 3 with **Pillow** and **numpy**; Noto Sans and Material Symbols fonts for `gen/mkassets.py` (paths at its top) |
 | emulator tests | Python 3 with **unicorn** (2.x), **capstone**, **numpy**, **Pillow**, and a [firmware workspace](#61-the-firmware-workspace-bring-your-own) |
-| installer / release tools | Python 3.8+, standard library only (the installer downloads `pyusb`/`libusb` into its own venv) |
+| installer engine / release tools | Python 3.8+, standard library only (the packages bundle their own Python 3.12 and libusb) |
+| building the installer packages | Python 3.12+, the **.NET 8 SDK**, internet (NuGet, python-build-standalone, libusb wheels): `tools/release/build_installers.py`, all four targets from Linux |
 
 On Arch Linux: `pacman -S clang lld llvm python-pillow python-numpy`, then `pip install unicorn capstone` in a venv.
 
@@ -223,6 +227,12 @@ integer routines in `lutc.c`, tested against a float reference (`test/lut/compos
 `NOVALUTS.BIN` (326 tables), read with one seek; `.cube` files from `a:\LUTS\` are converted on the camera
 (`cube.c`, 2..65 nodes, trilinear).
 
+**Film WB (`wb_scale3` in `lut3d.c`, `film_wb_of` in `feat.c`):** before applying the 3D LUT, NOVA optionally scales
+the camera's linear RGB white-balance gains in the register image (`+0x10`, `+0x2e`, `+0x44`, hardware Bayer channel
+order `B, Gb, Gr, R`) from the untouched builder copy at `+0x4c..+0x52` (idempotent across cached re-pushes such as
+half-shutter AF). Each characteristic stock has a warm/cool + tint offset (`Film WB`, on by default) plus manual
+`WB warmth` (`-12..+12`) and `WB tint` (`-12..+12`) controls saved in `NOVA.CFG`.
+
 ### 5.6 Video: open gate, 4K 24p, bitrate
 
 - **Open gate** (`opengate.c`): all-or-nothing set of original-byte-checked patches: camera id / engine key 0x94,
@@ -265,9 +275,8 @@ Details and history: [docs/ENGINEERING-NOTES.md](docs/ENGINEERING-NOTES.md).
 ### 6.1 The firmware workspace (bring your own)
 
 The emulator tests run NOVA against the **real camera firmware and RAM dumps**. These are Panasonic's code and a
-specific camera's memory, so **they are not in this repository**. Make your own (decrypting the official firmware
-package and dumping RAM over USB are described in the project's research notes, which are not published yet –
-TODO(owner)), and arrange them like this:
+specific camera's memory, so **they are not in this repository**. Provide your own decrypted firmware images and RAM
+dumps arranged like this:
 
 ```
 <workspace>/
@@ -291,7 +300,7 @@ are git-ignored there. `emu.py` and the tests look in `GX80_ROOT` first, then wa
 | `python3 test/lut/compose_check.py` | LUT maths of `lutc.c` against a float reference | numpy, `out/NOVALUTS.BIN` | seconds |
 | `python3 test/lut/vlog_check.py` | V-Log base composition of `cube.c` | numpy | seconds |
 | `cd ../tools/release && python3 -m unittest` | release archive and card helper | – | seconds |
-| `cd ../installer && python3 -m unittest discover -s tests` | installer (with a simulated camera) | workspace for the package tests (`GX80_REPO`) | ~1 min |
+| `cd ../installer/tests && python3 -m unittest discover -s . -t .` | installer engine: flow, protocol, card handling, Remove NOVA, codec (simulated camera; 150+ tests) | Panasonic's firmware / workspace for the package tests (`GX80_REPO`), otherwise those skip | ~1½ min |
 | `sh test/hud/build.sh && python3 test/hud/emu_hud.py` | the HUD compositor alone | workspace | minutes |
 | `python3 test/boot/emu_boot.py [--bin]` | SD-boot start-up, crash-loop breaker, safe start, autosave, indicator, languages | workspace | minutes |
 | `python3 test/natm/test_natcommit.py`, `test_s9handover.py` | native settings commit / hand-over | workspace | minutes |
@@ -313,8 +322,8 @@ Before any change goes to a camera, follow [TESTPLAN.md](TESTPLAN.md) (safest st
 |---|---|---|
 | `GX80LDR.BIN` | `./build.sh` (`out/GX80LDR_nova.BIN`) | or the dispatcher from `CARD=1` |
 | `NOVALANG.BIN` | `python3 gen/mklang.py` | from `lang/*.txt`; self-contained |
-| `NOVALUTS.BIN` | `python3 gen/mkluts.py` | needs a clone of [Film-Luts](https://github.com/YahiaAngelo/Film-Luts), the Panasonic V-Log→V709 LUT and (optionally) test photos for the fit weighting, paths at the top of the script – TODO(owner): publish the ready-made file with each release |
-| `THEME2UI.BIN`, `THEMEDCW.BIN` | – | camera-menu theme images and typeface; **the generator is not in this repository** – TODO(owner) |
+| `NOVALUTS.BIN` | `python3 gen/mkluts.py` | needs a clone of [Film-Luts](https://github.com/YahiaAngelo/Film-Luts), the Panasonic V-Log→V709 LUT and (optionally) test photos for the fit weighting, paths at the top of the script (ready-made file is shipped in every release archive) |
+| `THEME2UI.BIN`, `THEMEDCW.BIN` | – | camera-menu theme images and typeface (ready-made files are shipped in every release archive; the generator is not in this repository) |
 
 Other generators (all write into `src/`; their outputs are committed): `gen/mkassets.py` (fonts, icons;
 `resident.json`), `gen/mklooks.py` (looks; reads the firmware image), `gen/mkfilms.py` (shelf), `gen/mkvlog.py`,
@@ -348,10 +357,12 @@ python3 make_release.py ../../developer/out <folder with the data files> \
 python3 nova_card.py verify out/NOVA-X.Y.Z.zip
 ```
 
-The archive is reproducible (fixed timestamps; same inputs → same SHA-256). Update
-[CHANGELOG.md](../tools/release/CHANGELOG.md), tag `vX.Y.Z`, upload the zip and its `.sha256`.
-TODO(owner): `make_release.py` packs one payload as `GX80LDR.BIN`; the dual-firmware card (`CARD=1`: dispatcher +
-`NOVA12.BIN` + `NOVA13.BIN`) is not packaged yet.
+The archive is reproducible (fixed timestamps; same inputs → same SHA-256) and supports both the dual-firmware card
+dispatcher (`CARD=1`: `GX80LDR.BIN` + `NOVA12.BIN` + `NOVA13.BIN`) and legacy single-payload builds. Then build the
+installers that carry it (`python3 tools/release/build_installers.py`; see
+[INSTALLER.md §13–15](INSTALLER.md#13-building-the-installers)) and the standalone **NOVA Webcam** packages
+(`python3 tools/release/build_webcam.py`, GPL-2.0 because of `pyvirtualcam`). Update
+[CHANGELOG.md](../tools/release/CHANGELOG.md), tag `vX.Y.Z`, upload the archives and their checksum files.
 
 ## 10. Firmware versions and the v1.3 address map
 
@@ -373,9 +384,10 @@ REFUSE – it never guesses), re-takes the original-byte checks from the v1.3 im
 install anything on a firmware it was not built for (`src/fwid.h`).
 
 `FW=13` needs `decrypted_v12/` and `decrypted_v13/` in the [firmware workspace](#61-the-firmware-workspace-bring-your-own)
-and builds a model cache (`tools/port13/cache/`, git-ignored) on first use. Status: **verified statically and in the
-emulator with synthetic v1.3 RAM; not yet run on a v1.3 camera.** Details and the checklist after a source change:
-[tools/port13/README.md](tools/port13/README.md).
+and builds a model cache (`tools/port13/cache/`, git-ignored) on first use. Status: **verified statically, in the
+emulator, and fully tested on my Lumix GX80 (region EG) on firmware 1.3 (installer, Remove NOVA, all camera features,
+and 1080p USB webcam on Linux and Windows).**
+Details and the checklist after a source change: [tools/port13/README.md](tools/port13/README.md).
 
 ## 11. Publishing the website
 
@@ -407,9 +419,8 @@ when the repository is private**.
   Vision3 250D / 500T, Fuji Eterna, bleach bypass, Aerochrome (Faux IR), Linear, Night.
 - **Look recipes**: caduceus-ep7 (Apache-2.0), mfilm-canon-film-simulation (see its repository).
 - **Fonts**: Barlow / Barlow Condensed (SIL OFL 1.1, `gen/fonts/OFL.txt`), Noto Sans (OFL), Material Symbols
-  (Apache-2.0). The S9 menu pictograms are the camera's own glyphs (decoded from its firmware at build time, see
-  `gen/s9picto.png`); the tab icons are redrawn. TODO(owner): confirm that redistributing the decoded camera
-  pictograms is acceptable.
+  (Apache-2.0). The S9 menu pictograms are decoded from the camera's firmware at build time (see `gen/s9picto.png`);
+  the tab icons are redrawn.
 - Film and brand names identify the stock a look approximates; NOVA and these packs are not affiliated with or
   endorsed by Kodak, Fujifilm, CineStill or other trademark owners.
 - Checked and **not** used: G'MIC film CLUTs, G'MIC "Creative" bleach-bypass CLUTs, Juan Melara's Kodak 5207 / 5219
@@ -420,10 +431,10 @@ when the repository is private**.
 | Not included | Why |
 |---|---|
 | Firmware images, decrypted firmware, RAM dumps | Panasonic's code / one camera's memory: bring your own ([6.1](#61-the-firmware-workspace-bring-your-own)) |
-| The project signing key | stays with the project owner |
-| Signed firmware packages for the first-time installer | distributed separately – TODO(owner) |
-| The scripts the installer wraps (`gx80_usb_probe.py`, `gx80_ram_patch.py`, `gx80_pubkey_patch.py`, `gx80_backup_area.py`, `gx80_rebuild.py`, `gx80_sign.py`) and the SD loader sources | not part of this first publication – TODO(owner) |
-| Research notes (`map/*.md`, referred to in code comments) | not published yet – TODO(owner) |
+| Signed firmware packages | never distributed: the installer builds them on the user's computer from Panasonic's own file |
+| The SD loader *sources* | the compiled loader blob is in `installer/project/loader/`; sources are not published in this repository |
+| (Included on purpose) the project signing key, `installer/project/keys/gx80_custom_p256.json` | one shared key means one set of packages for everyone; the project is open source. Cameras with NOVA installed accept anything signed with it (see the user guide's security note) |
+| Research notes (`map/*.md`, referred to in code comments) | internal reverse-engineering notes, not published in this repository |
 | PC development tools over USB (`live/nova.py` loader, diagnostics) | developer-only, depend on the research tree |
 | Build outputs (`out/`), emulator logs and snapshots | generated |
 

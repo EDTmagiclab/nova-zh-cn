@@ -1,0 +1,14 @@
+{
+ "blob_addr": 258048,
+ "blob": "7fb588b01a4c1b4ee0680130e060684613a102220023d8f21bfc2060d8b9684631464ff48012d8f299fc606005466846d8f28dfc0c2d0edb30680f4988420ad130462946f5f3fae8f5f382e906f1090120468847a06008b0bde87f4068f101bc613a5c475838304c44522e42494e000000f103000000800047584c44ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000000000000000000000000000000000000000000000000000",
+ "hooks": [
+  {
+   "addr": "0x1a7f5c",
+   "old": "fff781fc",
+   "new": "97f650f8"
+  }
+ ],
+ "load_addr": 8388608,
+ "max_len": 1048576,
+ "derived_from": "loader/loader_v6_final.json via dist/fw13/analyse_v13.py (port13/fwreloc.py)"
+}

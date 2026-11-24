@@ -66,6 +66,46 @@ class Base(unittest.TestCase):
         self._td.cleanup()
 
 
+class TestDispatcherLayout(unittest.TestCase):
+    """CARD=1 builds (mod/out/card_<build>/): dispatcher GX80LDR.BIN + NOVA12.BIN + NOVA13.BIN."""
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._td.name)
+        self.b, self.c = make_build(self.tmp / "build")
+        (self.c / "GX80LDR.BIN").write_bytes(b"DISP" * 500)          # 2000 B dispatcher
+        (self.c / "NOVA12.BIN").write_bytes(b"N12" + os.urandom(3000))
+        (self.c / "NOVA13.BIN").write_bytes(b"N13" + os.urandom(3000))
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def test_card_layout(self):
+        z, _, m = mr.make_release([self.c, self.b], "1.0.0-rc.1", self.tmp / "out", build_date="2026-11-22T12:00:00Z")
+        with zipfile.ZipFile(z) as zf:
+            names = set(zf.namelist())
+            self.assertTrue({"GX80LDR.BIN", "NOVA12.BIN", "NOVA13.BIN"} <= names)
+            self.assertEqual(zf.read("GX80LDR.BIN"), (self.c / "GX80LDR.BIN").read_bytes())   # the dispatcher, not the payload
+        self.assertEqual(m["firmware"], ["1.2", "1.3"])
+
+    def test_payload_as_dispatcher_refused(self):
+        (self.c / "GX80LDR.BIN").write_bytes(b"x" * 5000)
+        with self.assertRaises(mr.ReleaseError):
+            mr.make_release([self.c], "1.0.0-rc.1", self.tmp / "out", build_date="2026-11-22T12:00:00Z")
+
+    def test_missing_nova13_refused(self):
+        (self.c / "NOVA13.BIN").unlink()
+        with self.assertRaises(mr.ReleaseError):
+            mr.make_release([self.c], "1.0.0-rc.1", self.tmp / "out", build_date="2026-11-22T12:00:00Z")
+
+    def test_install_on_card(self):
+        z, _, _ = mr.make_release([self.c], "1.0.0-rc.1", self.tmp / "out", build_date="2026-11-22T12:00:00Z")
+        card = self.tmp / "card"; (card / "DCIM").mkdir(parents=True)
+        rc, out, err = run(nc.main, ["install", str(z), str(card)])
+        self.assertEqual(rc, 0, out + err)
+        for n in ("GX80LDR.BIN", "NOVA12.BIN", "NOVA13.BIN"):
+            self.assertEqual((card / n).read_bytes(), (self.c / n).read_bytes())
+
+
 class TestManifest(Base):
     def test_layout_and_manifest(self):
         with zipfile.ZipFile(self.zip) as zf:

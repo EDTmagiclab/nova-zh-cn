@@ -5,7 +5,6 @@
  *
  *   strtab   nstr x {u32 id, u16 offset}   sorted by FNV-1a of the English text, exactly like src/i18n.c
  *   pool     the UTF-8 translations                       (~19 KB)
- *   cpsort   ncp x {u16 cp, u16 index}     sorted by code point, for the glyph lookup
  *   slot     1024 probe entries {tag, gi, off, len, by, h}
  *   gblob    the RLE bytes the slots point at: a prefilled hot prefix, then scratch for the rest
  *
@@ -29,17 +28,18 @@ int  cn_io_open(const char *path); int cn_io_read(void *dst, u32 n); int cn_io_s
 #endif
 
 #define CN_PATH "a:\\NOVAZH.BIN"
-#define CN_NSLOT 1024                    /* probe table; the working set of a screen is ~100 glyphs */
-#define CN_PROBE 8                       /* linear probing: at that load the average probe is 1.05 */
+#define CN_NSLOT 256                     /* probe table; a screen's working set is ~80 glyphs, load ~0.3 */
+#define CN_PROBE 16                      /* linear probing: at ~40% load the average probe is 1.3 */
 #define CN_HOTMAX 48                     /* glyphs prefilled per font at most (the hot prefix of the file) */
 
 typedef struct { u8 id, px; u16 n; u32 idx, blob, blob_len; u16 hot; } cnf_t;
-typedef struct { u16 tag, gi, off, len; u8 by, h; } cslot;   /* tag = font id + 1, 0 = empty */
+typedef struct { u16 tg, off, len; u8 by, h; } cslot;   /* tg = tag << 10 | gi, tag = font id + 1 (0 = empty) */
+#define SLOT_TAG(e) ((e)->tg >> 10)
+#define SLOT_GI(e)  ((e)->tg & 1023)
 
 static const u8 *strtab; static u16 nstr;
 static const char *pool;
-static const u16 *cpfreq; static u16 ncp;          /* code points, most used first */
-static const u16 *cpsort;                          /* pairs {cp, index}, sorted by cp */
+static const u16 *cpfreq; static u16 ncp;          /* code points, most used first; index = glyph index */
 static cnf_t fnt[8]; static u8 nfnt;
 static signed char fmap[8];                        /* font id -> record in fnt[]; -1 = no Chinese store for it */
 static cslot *slot;
@@ -59,7 +59,7 @@ static int font_id(const font *f)
 }
 
 #ifdef CN_HOST
-static u8 host_arena[79872] __attribute__((aligned(64)));   /* the SD-boot payload's free RAM */
+static u8 host_arena[51712] __attribute__((aligned(64)));   /* the SD-boot payload's free RAM (measured, cn/build-cn.sh) */
 static u8 *arena_base(u32 *len) { *len = sizeof host_arena; return host_arena; }
 #else
 extern char _end[];
@@ -73,7 +73,7 @@ static u32 fnv(const char *s) { u32 h = 0x811c9dc5u; while (*s) h = (h ^ (u8)*s+
 
 void cn_unload(void)
 {
-    strtab = 0; pool = 0; cpfreq = 0; cpsort = 0; nstr = ncp = 0; nfnt = 0;
+    strtab = 0; pool = 0; cpfreq = 0; nstr = ncp = 0; nfnt = 0;
     slot = 0; gblob = 0; gcap = gused = ghot = 0; loaded = 0; gen++;
 }
 
@@ -87,11 +87,11 @@ static u32 slot_of(int id, unsigned cp)
     h ^= h >> 16; h *= 2246822519u; h ^= h >> 13;
     return (h ^ ((u32)id * 0x9e3779b1u)) & (CN_NSLOT - 1);
 }
-static int find_gi(unsigned cp)                    /* binary search over cpsort */
+/* A linear scan, on the miss path only: ~90 misses per screen against ~300 comparisons each is nothing next to one
+ * card read, and it buys back the 2.4 KB a sorted copy of the table would take out of the glyph arena. */
+static int find_gi(unsigned cp)
 {
-    int lo = 0, hi = ncp;
-    while (lo < hi) { int m = (lo + hi) >> 1; unsigned v = cpsort[2 * m];
-        if (v == cp) return cpsort[2 * m + 1]; if (v < cp) lo = m + 1; else hi = m; }
+    for (int i = 0; i < ncp; i++) if (cpfreq[i] == cp) return i;
     return -1;
 }
 /* Direct mapping meant two glyphs that hashed to the same entry evicted each other on every single frame -- 90
@@ -103,14 +103,14 @@ static cslot *probe(int id, unsigned cp, int *hit)
     u32 h = slot_of(id, cp), i = h;
     for (int n = 0; n < CN_PROBE; n++, i = (i + 1) & (CN_NSLOT - 1)) {
         cslot *e = &slot[i];
-        if (!e->tag) { *hit = 0; return e; }
-        if (e->tag == (u16)(id + 1) && cpfreq[e->gi] == cp) { *hit = 1; return e; }
+        if (!SLOT_TAG(e)) { *hit = 0; return e; }
+        if (SLOT_TAG(e) == (u16)(id + 1) && cpfreq[SLOT_GI(e)] == cp) { *hit = 1; return e; }
     }
     *hit = 0; return &slot[h];
 }
 static void scratch_reset(void)
 {
-    for (int i = 0; i < CN_NSLOT; i++) if (slot[i].tag && slot[i].off >= ghot) slot[i].tag = 0;
+    for (int i = 0; i < CN_NSLOT; i++) if (SLOT_TAG(&slot[i]) && slot[i].off >= ghot) slot[i].tg = 0;
     gused = ghot; cn_stats[6]++;
 }
 /* Glyphs come and go in a screen's working set, and a replacement is rarely the same size as what it replaces, so the
@@ -124,7 +124,7 @@ static void compact(void)
     for (;;) {
         int best = -1; u32 bo = 0xffffffffu;
         for (int i = 0; i < CN_NSLOT; i++) { const cslot *e = &slot[i];
-            if (!e->tag || e->off < ghot) continue;
+            if (!SLOT_TAG(e) || e->off < ghot) continue;
             if ((have && e->off <= last) || e->off >= bo) continue;
             bo = e->off; best = i; }
         if (best < 0) break;
@@ -144,14 +144,14 @@ static int fetch(int id, int gi, cslot *e)
         if (ln && ln <= 1023 && o4 * 4 + ln <= F->blob_len) {
             u32 need = (ln + 3) & ~3u, dst = 0;
             /* overwrite the entry being evicted when it is big enough: a replacement then costs no space at all */
-            if (e->tag && e->off >= ghot && (((u32)e->len + 3) & ~3u) >= need) dst = e->off;
+            if (SLOT_TAG(e) && e->off >= ghot && (((u32)e->len + 3) & ~3u) >= need) dst = e->off;
             else {
                 if (gused + need > gcap) compact();
                 if (gused + need > gcap) scratch_reset();       /* genuinely more than the arena holds */
                 if (gused + need <= gcap) { dst = gused; gused += need; }
             }
             if (dst && !cn_io_seek(F->blob + o4 * 4) && cn_io_read(gblob + dst, ln) == (int)ln) {
-                e->tag = (u16)(id + 1); e->gi = (u16)gi; e->off = (u16)dst; e->len = ln; e->by = ib[6]; e->h = ib[7];
+                e->tg = (u16)((id + 1) << 10 | gi); e->off = (u16)dst; e->len = ln; e->by = ib[6]; e->h = ib[7];
                 cn_stats[4]++; cn_stats[7]++; ok = 1;
             }
         }
@@ -194,13 +194,13 @@ const char *cn_tr(const char *en)
 /* ---- loading ---- */
 static const u16 CN_HOT[8] = { 40, 24, 24, 32, 8, 40, 0, 24 };   /* F_XS F_SM F_MD F_MDB F_LG F_ROW F_XL F_S9L */
 /* The hot prefix is a compromise: it turns "the first frame draws ~180 glyphs" into one contiguous read per font
- * instead of ~180 opens, but every byte it keeps is a byte the working set cannot. A quarter of the space is enough
- * for the ~40 most common characters of a face and leaves three quarters for whatever the current screen actually
- * draws -- which is what decides whether the cache stops fetching after the first frame. */
+ * instead of ~180 opens, but every byte it keeps is a byte the working set cannot. An eighth of the space is enough
+ * for the most common characters of a face and leaves the rest for whatever the current screen actually draws -- which
+ * is what decides whether the cache stops fetching after the first frame. */
 static void prefill(void)
 {
     u8 ib[CN_HOTMAX * 8];
-    u32 per = gcap / 4 / (nfnt ? nfnt : 1);
+    u32 per = gcap / 8 / (nfnt ? nfnt : 1);
     for (int k = 0; k < nfnt; k++) {
         cnf_t *F = &fnt[k];
         int hot = CN_HOT[F->id]; if (hot > F->hot) hot = F->hot; if (hot > CN_HOTMAX) hot = CN_HOTMAX;
@@ -219,7 +219,7 @@ static void prefill(void)
             u32 o4 = rd32(ib + i * 8); u16 ln = rd16(ib + i * 8 + 4);
             if (!ln || o4 * 4 + ln > F->blob_len) continue;
             int hit; cslot *e = probe(F->id, cpfreq[i], &hit);
-            e->tag = (u16)(F->id + 1); e->gi = (u16)i; e->off = (u16)(gused + o4 * 4);
+            e->tg = (u16)((F->id + 1) << 10 | i); e->off = (u16)(gused + o4 * 4);
             e->len = ln; e->by = ib[i * 8 + 6]; e->h = ib[i * 8 + 7];
         }
         gused += bytes; ghot = gused; cn_stats[5] += bytes; cn_diag[1] = ghot;
@@ -235,28 +235,22 @@ int cn_load(void)
     if (cn_io_read(h, 40) == 40 && h[0] == 'N' && h[1] == 'Z' && h[2] == 'H' && h[3] == '1' && rd16(h + 4) == 1) {
         u8 nf = h[6]; u16 nc = rd16(h + 8), ns = rd16(h + 10);
         u32 so = rd32(h + 12), po = rd32(h + 16), pl = rd32(h + 20), co = rd32(h + 24), fo = rd32(h + 28);
-        u32 need = (u32)ns * 6 + pl + (u32)nc * 6 + (u32)nf * 20 + CN_NSLOT * sizeof(cslot) + 4096;
+        u32 need = (u32)ns * 6 + pl + (u32)nc * 2 + (u32)nf * 20 + CN_NSLOT * sizeof(cslot) + 1024;
         if (nf && nf <= 8 && nc && ns && need < alen) {
             u32 off = 0;
             u8 *st = A + off; off += ((u32)ns * 6 + 3) & ~3u;
             char *plp = (char *)(A + off); off += (pl + 3) & ~3u;
             u16 *cps = (u16 *)(A + off); off += ((u32)nc * 2 + 3) & ~3u;
-            u16 *cs = (u16 *)(A + off); off += ((u32)nc * 4 + 3) & ~3u;
             cslot *sl = (cslot *)(A + off); off += CN_NSLOT * sizeof(cslot); off = (off + 63) & ~63u;
             if (cn_io_seek(so) == 0 && cn_io_read(st, (u32)ns * 6) == (int)((u32)ns * 6) &&
                 cn_io_seek(po) == 0 && cn_io_read(plp, pl) == (int)pl &&
                 cn_io_seek(co) == 0 && cn_io_read(cps, (u32)nc * 2) == (int)((u32)nc * 2) &&
                 cn_io_seek(fo) == 0 && cn_io_read(fnt, (u32)nf * 20) == (int)((u32)nf * 20)) {
-                for (int i = 0; i < nc; i++) {            /* sorted {cp, index}, insertion sort (once, ~600 items) */
-                    u16 c = cps[i]; int j = i;
-                    while (j > 0 && cs[2 * (j - 1)] > c) { cs[2 * j] = cs[2 * (j - 1)]; cs[2 * j + 1] = cs[2 * (j - 1) + 1]; j--; }
-                    cs[2 * j] = c; cs[2 * j + 1] = (u16)i;
-                }
                 /* the pack's records are ordered by font id but not dense (F_XL is not in it), so index by id */
                 for (int i = 0; i < 8; i++) fmap[i] = -1;
                 for (int i = 0; i < nf; i++) if (fnt[i].id < 8) fmap[fnt[i].id] = (signed char)i;
-                strtab = st; pool = plp; cpfreq = cps; cpsort = cs; nstr = ns; ncp = nc; nfnt = nf;
-                slot = sl; for (int i = 0; i < CN_NSLOT; i++) sl[i].tag = 0;
+                strtab = st; pool = plp; cpfreq = cps; nstr = ns; ncp = nc; nfnt = nf;
+                slot = sl; for (int i = 0; i < CN_NSLOT; i++) sl[i].tg = 0;
                 gblob = A + off; gcap = alen - off; gused = ghot = 0;
                 cn_diag[0] = alen; cn_diag[2] = gcap;
                 if (gcap > 0xffff) gcap = 0xffff;          /* slot offsets are u16 */

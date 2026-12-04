@@ -41,6 +41,7 @@ static const char *pool;
 static const u16 *cpfreq; static u16 ncp;          /* code points, most used first */
 static const u16 *cpsort;                          /* pairs {cp, index}, sorted by cp */
 static cnf_t fnt[8]; static u8 nfnt;
+static signed char fmap[8];                        /* font id -> record in fnt[]; -1 = no Chinese store for it */
 static cslot *slot;
 static u8 *gblob; static u32 gcap, gused, ghot;
 static int loaded; static u32 gen = 1;
@@ -135,7 +136,7 @@ static void compact(void)
 }
 static int fetch(int id, int gi, cslot *e)
 {
-    const cnf_t *F = &fnt[id]; u8 ib[8]; int ok = 0;
+    const cnf_t *F = &fnt[fmap[id]]; u8 ib[8]; int ok = 0;
     /* the platform has one sequential stream at a time (src/plat.h), and it is not ours to keep: open per glyph */
     if (cn_io_open(CN_PATH)) return 0;
     if (!cn_io_seek(F->idx + (u32)gi * 8) && cn_io_read(ib, 8) == 8) {
@@ -161,7 +162,7 @@ static int fetch(int id, int gi, cslot *e)
 const glyph *cn_glyph(const font *f, unsigned cp, const u8 **blob)
 {
     if (!loaded || cp < 0x2e80) return 0;
-    int id = font_id(f); if (id < 0 || id >= nfnt) return 0;
+    int id = font_id(f); if (id < 0 || fmap[id] < 0) return 0;
     int hit = 0; cslot *e = probe(id, cp, &hit);
     cn_diag[5]++;
     if (!hit) {
@@ -169,7 +170,7 @@ const glyph *cn_glyph(const font *f, unsigned cp, const u8 **blob)
         cn_stats[3]++;
         if (!fetch(id, gi, e)) return 0;
     } else cn_stats[2]++;
-    const cnf_t *F = &fnt[id];
+    const cnf_t *F = &fnt[fmap[id]];
     g_tmp.off = 0; g_tmp.bx = 0; g_tmp.by = (signed char)e->by; g_tmp.w = F->px; g_tmp.h = e->h;
     g_tmp.adv16 = (unsigned short)(F->px * 16);
     *blob = gblob + e->off;
@@ -251,6 +252,9 @@ int cn_load(void)
                     while (j > 0 && cs[2 * (j - 1)] > c) { cs[2 * j] = cs[2 * (j - 1)]; cs[2 * j + 1] = cs[2 * (j - 1) + 1]; j--; }
                     cs[2 * j] = c; cs[2 * j + 1] = (u16)i;
                 }
+                /* the pack's records are ordered by font id but not dense (F_XL is not in it), so index by id */
+                for (int i = 0; i < 8; i++) fmap[i] = -1;
+                for (int i = 0; i < nf; i++) if (fnt[i].id < 8) fmap[fnt[i].id] = (signed char)i;
                 strtab = st; pool = plp; cpfreq = cps; cpsort = cs; nstr = ns; ncp = nc; nfnt = nf;
                 slot = sl; for (int i = 0; i < CN_NSLOT; i++) sl[i].tag = 0;
                 gblob = A + off; gcap = alen - off; gused = ghot = 0;

@@ -2,6 +2,10 @@
 
 给 [NOVA](../DEVELOPERS.md) 增加中文界面，**不修改上游任何源码**。
 
+| 首页 | S9 风格菜单 | 胶片架 |
+|---|---|---|
+| ![首页](docs/home.png) | ![S9 菜单](docs/s9-menu.png) | ![胶片架](docs/shelf.png) |
+
 上游 `src/`、`gen/`、`build.sh` 一个字节都不动。接线方式：`cn/src/i18n_renamed.c` 把 `src/i18n.c` 整个
 `#include` 进来，只在编译前把它的公开符号改名成 `real_tr()`、`real_i18n_glyph()`……；`cn/src/cn_hooks.c` 重新
 定义这些常规名字，中文时转给本目录的引擎，否则转给 `real_*`。`gfx.c`、`menu.c`、`pages.c`、`s9menu.c`、
@@ -18,6 +22,7 @@
     cn/src/cn_hooks.c         把 tr() / i18n_*() 接到中文引擎或上游实现
     cn/src/i18n_renamed.c     上游 src/i18n.c，符号改名后编译
     cn/host/pfile.c           PC 模拟器的读卡接口与统计输出
+    cn/docs/                  截图（由 cn/build-host.sh 的模拟器生成）
     cn/build-host.sh          编译 PC 模拟器（带中文），用于截图和帧耗时基准
     cn/build-cn.sh            编译带中文外挂的固件（ARM）
 
@@ -83,8 +88,10 @@
 
 ## 语言槽位
 
-中文占 `CN_LANG = 19`（`NOVA_LANG_MAX` 是 19，`cfg.lang` 因此够用），设置里的 Language 行会多出"中文"一项。
+中文占 `CN_LANG = 19`（`NOVA_LANG_MAX` 是 19，`cfg.lang` 因此够用），设置里的语言行会多出第 20 项"中文"。
 `cfg.lang` 是 0（Auto）时，若相机语言字节是 6 或 7（两个中文变体）就自动切到中文。
+
+![语言列表](docs/language.png)
 
 ## 许可
 

@@ -1,42 +1,90 @@
 # NOVA 中文外挂（NOVA-CN）
 
-给 [NOVA](../DEVELOPERS.md) 增加中文界面，**不修改上游任何源码**：中文的字符串、字形数据和渲染引擎全部放在这个目录里，
-固件通过链接期的 `--wrap` 挂钩接入（见 `docs/PATCHES.md`）。
+给 [NOVA](../DEVELOPERS.md) 增加中文界面，**不修改上游任何源码**。
 
-上游 `src/`、`gen/`、`build.sh` 一个字节都不动；升级上游时只需要重新跑一次 `build-cn.sh`。
+上游 `src/`、`gen/`、`build.sh` 一个字节都不动。接线方式：`cn/src/i18n_renamed.c` 把 `src/i18n.c` 整个
+`#include` 进来，只在编译前把它的公开符号改名成 `real_tr()`、`real_i18n_glyph()`……；`cn/src/cn_hooks.c` 重新
+定义这些常规名字，中文时转给本目录的引擎，否则转给 `real_*`。`gfx.c`、`menu.c`、`pages.c`、`s9menu.c`、
+`feat.c` 照旧调用 `tr()` / `i18n_glyph()` / `i18n_tick()`，不需要知道外挂存在。升级上游时重跑一次构建即可。
 
 ## 目录
 
-    cn/lang/zh.txt        中文翻译（上游 lang/<code>.txt 的格式，766 条）
-    cn/fonts/             梦源黑体（Dream Han Sans CN）裁剪后的子集字体，OFL
-    cn/tools/subset_font.py   字体裁剪：只保留 zh.txt 用到的字
-    cn/tools/mkzh.py          生成 a:\NOVAZH.BIN（字符串 + 字形库 + 索引）
-    cn/src/cn.c           运行时：翻译查表、字形按需读卡、字形缓存
-    cn/build-host.sh      编译 PC 模拟器（带中文字体），用于截图和帧耗时基准
-    cn/build-cn.sh        编译带中文外挂的固件（ARM）
+    cn/lang/zh.txt            中文翻译（上游 lang/<code>.txt 的格式，765 条，全部已译）
+    cn/fonts/                 梦源黑体（Dream Han Sans CN）裁剪后的子集，OFL 1.1
+    cn/tools/subset_font.py   字体裁剪：只保留 zh.txt 用到的 601 个字，每字重 11 MB -> 164 KB
+    cn/tools/mkzh.py          生成 a:\NOVAZH.BIN（字符串表 + 字形库 + 索引）
+    cn/tools/zh_verify.py     按固件的方式读回 NOVAZH.BIN，逐字形与字体重新渲染比对
+    cn/src/cn.c               运行时：翻译查表、字形按需读卡、字形缓存
+    cn/src/cn_hooks.c         把 tr() / i18n_*() 接到中文引擎或上游实现
+    cn/src/i18n_renamed.c     上游 src/i18n.c，符号改名后编译
+    cn/host/pfile.c           PC 模拟器的读卡接口与统计输出
+    cn/build-host.sh          编译 PC 模拟器（带中文），用于截图和帧耗时基准
+    cn/build-cn.sh            编译带中文外挂的固件（ARM）
 
 ## 为什么中文不能像其它语言那样放进 NOVALANG.BIN
 
-上游的语言包整个读进 RAM（`src/i18n.c`，arena 到 `0x90a800`）。GX80 上可用的空闲 RAM 只有约 78 KB，
-而中文字形在 24 px 下平均 170 B/字，六个字号加起来约 900 KB —— 放不下。
+上游把语言包整个读进 RAM（`src/i18n.c`，arena 到 `0x90a800`）。SD 卡启动用的 payload 在 0x800000，
+`_end` 落在 0x8fde00 —— 只剩 **51712 B**；换 0x80c000 那个链接基址只剩 7.7 KB。而中文字形六个字号加起来约
+900 KB，任何情况都放不下。
 
-之前那版汉化卡顿，是因为在**绘制时按字读卡**：一帧要画上百个字，每个字一次 SD 读，一帧几百毫秒。
+之前那版汉化卡顿，是因为**测量和绘制都要读卡**：`gfx.c` 的 `text16()` 对每一行文本都先调 `raw_w()` 量宽度，
+逐字符走 `i18n_glyph()`；一帧上百字，每个字一次 SD 读，就是几百毫秒。
 
 这里的做法：
 
-1. 字符串表（约 30 KB）常驻 RAM，`tr()` 直接返回指针，零 IO。
-2. 字形**按需**从卡上读，但一次读一整块（2 KiB，含十几个字），解出来的字形进 RAM 缓存；
-   打开语言时把**最常用的前 N 个字**预读进缓存，滚动时基本不再读卡。
-3. 字形查找是开放寻址哈希（O(1)），`tr()` 前面还有一层指针 memo，10 个分带的重复绘制不再重复算。
+1. **测量完全不读卡。** 这 601 个字（含全角标点）在**所有字号下都恰好 1 em 宽，`bx` 恒为 0**，所以
+   `advance = px*16`，量宽度不需要字形。只有真正要画的那个字才去取。
+2. **字符串常驻，字形按需。** 字符串表 + 译文池约 23.6 KB 常驻 RAM，`tr()` 就是一次二分查表加指针返回；
+   字形第一次画到时读 8 字节索引 + 一段 RLE，之后一直留在缓存里。
+3. **缓存要"装得下并且不抖"。** 这是最难的部分，三条缺一不可（细节见 `cn.c` 里的注释）：
+   * 哈希必须混合：直接对乘积取低位，等于让 512 个槽被"相差 512 的码位"共享 —— 首页 90 个不同的字形
+     因此变成 18870 次读卡、18 ms/帧。
+   * 冲突不能让双方互相驱逐：改成线性探测的开放寻址，只有表满才会丢字。
+   * 空间不够要压缩而不是清空：78 个活跃字形只占 11 KB，却因为"替换时新旧大小不匹配"的碎片塞满 36 KB，
+     一清空就得整屏重读。改成按偏移打包压紧即可。
+
+## 内存占用（实测）
+
+    arena（_end 到 0x90a800）        51712 B      build-cn.sh 会打印真实值
+      strtab    765 x 6             4590 B
+      pool      译文（UTF-8）       19036 B
+      cpfreq    码位表              1202 B
+      slots     256 x 8             2048 B
+      --------------------------------------
+      字形 arena（含预读）          24832 B      约 100 个字形，够一屏用
+
+预读只占 arena 的八分之一：它的作用是把"首帧要画 ~180 个字"从 180 次 open 变成每个字号一次连续读；
+留太多会挤掉工作集，留太少首帧慢一点但很快回本。
+
+## 实测性能（PC 模拟器，`%200`）
+
+| 界面 | 英文 | 中文 | 200 帧读卡次数 |
+|---|---|---|---|
+| 首页 | 0.87 ms/帧 | 1.18 ms/帧 | 86 |
+| S9 风格菜单（30 px） | — | 0.70 ms/帧 | 65 |
+
+读卡次数是**整个 200 帧累计**，不是每帧 —— 一屏的字形装进缓存后就不再读卡。滚动、翻页同理。
+预算紧到 43520 B（test flavour）时首页仍是 87 次读卡，不会掉下悬崖。
 
 ## 构建
 
-    # 固件（release + test 两个 flavour，输出 developer/out/）
+    # 固件（release + test，输出 developer/out/cn/cam/）
     cd developer && sh cn/build-cn.sh
 
-    # PC 模拟器 + 帧耗时基准
+    # PC 模拟器 + 基准
     cd developer && sh cn/build-host.sh
-    ./out/cn/sim out/cn "%60"        # 打印 ms/帧
+    NOVACN_LANG=6 ./out/cn/sim out/cn "%200"          # 6 = 相机语言设成中文；打印 ms/帧
+    NOVACN_STATS=1 NOVACN_LANG=6 ./out/cn/sim out/cn "%200"   # 退出时打印缓存统计
+    ./out/cn/sim out/cn "%20 !home"                   # 截图到 out/cn/home.ppm
+
+`build-cn.sh` 只产出 SD 卡启动的 payload（`a:\GX80LDR.BIN`，0x800000）。0x80c000 那个链接基址只有 7.7 KB
+空闲 RAM，装不下外挂 —— 同一处限制本来也让 `NOVALANG.BIN` 在那个 flavour 里放不下什么，而相机实际从卡上启动的
+是 payload。
+
+## 语言槽位
+
+中文占 `CN_LANG = 19`（`NOVA_LANG_MAX` 是 19，`cfg.lang` 因此够用），设置里的 Language 行会多出"中文"一项。
+`cfg.lang` 是 0（Auto）时，若相机语言字节是 6 或 7（两个中文变体）就自动切到中文。
 
 ## 许可
 

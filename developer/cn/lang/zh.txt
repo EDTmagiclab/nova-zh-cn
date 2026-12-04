@@ -3069,3 +3069,25 @@ Wind Noise Canceller
 # s9names.inc
 i.Dynamic Range
 = i.动态范围
+
+# filmdb.c:102  shelf_names[] -- hard-coded upper case, only ever reaches tr() at the draw call
+RECENT
+= 最近
+
+COLOUR
+= 彩色
+
+SLIDE
+= 反转片
+
+B&W
+= 黑白
+
+CINE
+= 电影
+
+CREATIVE
+= 创意
+
+CARD
+= 卡

@@ -98,10 +98,14 @@ def main():
 
     tr = parse_zh(os.path.join(CN, 'lang', 'zh.txt'))
     ens = set(english())
-    stale = [k for k in tr if k not in ens]
-    if stale:
-        print('STALE (English text changed upstream, dropped): %s' % stale[:5])
-    ents = sorted((fnv(k.encode()), v.encode()) for k, v in tr.items() if k in ens)
+    # lang/en.txt is generated from the tr("...") literals in the sources, so a string that upstream never passes
+    # through tr() is not in it -- but the add-on does not need it to be: gfx.c calls tr() on everything it draws, so
+    # a table entry keyed on such a literal still lands (that is how the film shelf's hard-coded "COLOUR" is reached).
+    # Keeping them costs a few bytes and, if upstream ever renames the text, the entry simply stops being found.
+    extra = [k for k in tr if k not in ens]
+    if extra:
+        print('%d entries not in lang/en.txt (kept: drawn through tr() at the call site): %s' % (len(extra), extra))
+    ents = sorted((fnv(k.encode()), v.encode()) for k, v in tr.items())
     if len({e[0] for e in ents}) != len(ents):
         sys.exit('id collision')
 

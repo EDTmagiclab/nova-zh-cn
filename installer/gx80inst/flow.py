@@ -76,6 +76,7 @@ class Flow:
         self.phase_names = ["Connect", "Back up", "Update 1", "Update 2", "Finish"]   # shown by the native app
         self.next_steps: list = []
         self.card_ejected = False          # the last card step flushed, re-checked and ejected the card
+        self.card_prof: Optional[dict] = None  # profile with this body's card name/layout (set after connect)
         self.loader_repair = False         # the camera's SD loader test has not passed yet: repair the card, test again
         self.result_line = ""
         self.pending_key_problem = None
@@ -329,6 +330,8 @@ class Flow:
                         "Nothing was changed.")
             return self._stop(EXIT_VERIFY, "the camera is in an unknown state")
         # the restore package (official content, project-signed) is accepted because the project key is in flash
+        prof = cardmod.for_model(prof, d.platform_code)
+        self.card_prof = prof
         name = prof["restore_package"]
         if not self.demo:
             if not package_path(prof, name).is_file():
@@ -434,6 +437,9 @@ class Flow:
             self.result_line = "NOT DONE: this camera cannot be used (see PROBLEM above). Nothing was changed."
             return d.exit_code
         prof = d.profile
+        # The card name is the body's own platform code (GX80_ international, GX7M2 Japanese), not the profile's.
+        prof = cardmod.for_model(prof, d.platform_code)
+        self.card_prof = prof
         installed_start = d.state == "installed"
         if installed_start:
             self.ui.say("The project firmware is already installed on this camera. Nothing will be written to its "
@@ -687,6 +693,7 @@ class Flow:
             cards = self.card_finder()                      # "Refresh the list"
 
     def prepare_card(self, prof: dict, purpose: str) -> None:
+        prof = getattr(self, "card_prof", None) or prof
         card = self._find_card()
         if self.demo:
             self.ui.say(f"(demo) The card would be prepared now ({purpose}); nothing is written.")
@@ -698,12 +705,16 @@ class Flow:
             return
         if card is None:
             writes, _ = cardmod.plan_files(self.t, prof, purpose)
+            single_hold = (prof.get("card_layout") == "single"
+                           and (purpose.startswith("flash:") or purpose in ("restore", "loader-test")))
+            hold = "DCIM/NOVAHOLD/" if single_hold else "GX80HOLD/"
             if purpose == "final":
-                self.ui.say("  [dry-run] final card: GX80_V12.bin and the test GX80LDR.BIN moved to GX80HOLD/"
-                            + (f", then NOVA release {self.nova_zip.name} installed" if self.nova_zip else ""))
+                self.ui.say(f"  [dry-run] final card: {prof['card_name']} and the test {cardmod.LOADER_FILE} moved "
+                            f"to {hold}" + (f", then NOVA release {self.nova_zip.name} installed"
+                                            if self.nova_zip else ""))
             else:
                 self.ui.say(f"  [dry-run] card layout for {purpose}: " + ", ".join(w[0] for w in writes)
-                            + " in the card root; every other file in the card root moved to GX80HOLD/")
+                            + f" in the card root; every other entry moved to {hold}")
             return
         self._working("Putting NOVA on the card…" if purpose == "final" else "Preparing the SD card…",
                       "Copying and checking the files. Do not remove the card.")

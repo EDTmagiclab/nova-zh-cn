@@ -1,11 +1,11 @@
 /* cn.c -- the Chinese engine: strings in RAM, glyphs from the card, both cached.
  *
- * The camera has ~78 KiB of free RAM above NOVA's image (the same arena src/i18n.c uses), and the Chinese glyph set
- * is 900 KB, so glyphs cannot be resident. What is resident:
+ * The camera has ~50 KiB of free RAM above NOVA's image (the same arena src/i18n.c uses; the exact figure comes out of
+ * cn/build-cn.sh), and the Chinese glyph set is 900 KB, so glyphs cannot be resident. What is resident:
  *
  *   strtab   nstr x {u32 id, u16 offset}   sorted by FNV-1a of the English text, exactly like src/i18n.c
  *   pool     the UTF-8 translations                       (~19 KB)
- *   slot     1024 probe entries {tag, gi, off, len, by, h}
+ *   slot     256 probe entries {tag, gi, off, len, by, h}
  *   gblob    the RLE bytes the slots point at: a prefilled hot prefix, then scratch for the rest
  *
  * Measuring text never touches the card: every character in the set is one em wide, so the advance is px*16 and a
@@ -17,6 +17,7 @@
 #include "i18n.h"
 #include "feat.h"
 #include "natmenu.h"
+#include "unhook.h"
 
 #ifdef CN_HOST
 int  cn_io_open(const char *path); int cn_io_read(void *dst, u32 n); int cn_io_seek(u32 off); void cn_io_close(void);
@@ -63,7 +64,10 @@ static u8 host_arena[51712] __attribute__((aligned(64)));   /* the SD-boot paylo
 static u8 *arena_base(u32 *len) { *len = sizeof host_arena; return host_arena; }
 #else
 extern char _end[];
-#define CN_ARENA_END 0x0090a800u            /* up to the warm-restart journal, same limit as src/i18n.c */
+/* Up to the warm-restart journal, the same limit src/i18n.c uses. Taken from unhook.h rather than written out here:
+ * it is a firmware address, and a second copy of it would have to be relocated by hand for a firmware-v1.3 build
+ * (tools/port13/mkv13.py rewrites unhook.h; it cannot know that a literal in this file means the same thing). */
+#define CN_ARENA_END ((u32)NJ_AT)
 static u8 *arena_base(u32 *len) { u32 a = ((u32)_end + 63) & ~63u; *len = CN_ARENA_END > a ? CN_ARENA_END - a : 0; return (u8 *)a; }
 #endif
 

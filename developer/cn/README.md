@@ -73,8 +73,11 @@
 
 ## 构建
 
-    # 固件（release + test，输出 developer/out/cn/cam/）
+    # 固件 1.2（release + test，输出 developer/out/cn/cam/）
     cd developer && sh cn/build-cn.sh
+
+    # 固件 1.3（输出 developer/out/cn/cam13/）
+    cd developer && FW=13 sh cn/build-cn.sh
 
     # PC 模拟器 + 基准
     cd developer && sh cn/build-host.sh
@@ -82,9 +85,26 @@
     NOVACN_STATS=1 NOVACN_LANG=6 ./out/cn/sim out/cn "%200"   # 退出时打印缓存统计
     ./out/cn/sim out/cn "%20 !home"                   # 截图到 out/cn/home.ppm
 
+`FW=13` 需要先有 `out/v13/tree`（`FW=13 sh build.sh` 的产物，`tools/port13/mkv13.py` 把每个固件地址重定位到
+1.3，需要 `decrypted_v12/`、`decrypted_v13/` 和 `decrypted_v12loader/`）。`build-cn.sh` 缺树时会自己生成，
+然后把 `cn/` 拷进树里、用 `SDK=sdk13` 编译 —— 因为 `cn/src/i18n_renamed.c` 是按相对路径 `#include
+"../../src/i18n.c"` 的，必须让它看到重写后的源码。
+
 `build-cn.sh` 只产出 SD 卡启动的 payload（`a:\GX80LDR.BIN`，0x800000）。0x80c000 那个链接基址只有 7.7 KB
 空闲 RAM，装不下外挂 —— 同一处限制本来也让 `NOVALANG.BIN` 在那个 flavour 里放不下什么，而相机实际从卡上启动的
 是 payload。
+
+## 装到卡上
+
+卡根目录需要两个文件：
+
+| 文件 | 内容 |
+|---|---|
+| `NOVA13.BIN`（或 `NOVA12.BIN`） | `out/cn/cam13/GX80LDR_nova.BIN` —— 按相机固件版本二选一，`GX80LDR.BIN` 会挑 |
+| `NOVAZH.BIN` | `out/NOVAZH.BIN` —— 字符串表 + 字形库，运行时按需读 |
+
+`NOVAZH.BIN` 缺失或损坏时 `cn_load()` 失败，`tr()` 直接返回英文原文，画面退回英文，不会白屏或卡死。
+
 
 ## 语言槽位
 

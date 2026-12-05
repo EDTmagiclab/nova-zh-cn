@@ -1,7 +1,8 @@
 #!/bin/sh
-# Build NOVA for the camera with the Chinese add-on: both flavours, into out/cn/cam/.
+# Build NOVA for the camera with the Chinese add-on.
 #
-#   sh cn/build-cn.sh              -> out/cn/cam/GX80LDR_nova.BIN (release) + out/cn/cam/test/
+#   sh cn/build-cn.sh              -> out/cn/cam/GX80LDR_nova.BIN  (firmware 1.2, release) + out/cn/cam/test/
+#   FW=13 sh cn/build-cn.sh        -> out/cn/cam13/GX80LDR_nova.BIN (firmware 1.3, release) + out/cn/cam13/test/
 #   FLAVOUR=test sh cn/build-cn.sh -> only the test flavour
 #
 # Upstream is not edited. The module list, the test symbols and the compiler flags are read out of ../build.sh so the
@@ -11,17 +12,34 @@
 #                            cn/src/cn_hooks.c       the public tr()/i18n_*() over both implementations
 #                            cn/src/cn.c             the Chinese engine
 #
+# FW=13 needs the rewritten tree that ../build.sh produces (tools/port13/mkv13.py relocates every firmware address, and
+# needs the decrypted firmware images for it). This script generates it when it is missing, then compiles inside it with
+# SDK=sdk13, because the v1.3 build must see the rewritten src/ and sdk13/gx80.h -- including through
+# cn/src/i18n_renamed.c, which #includes ../../src/i18n.c by relative path. That is also why cn/ is copied into the tree.
+#
 # Only the SD-boot payload (a:\GX80LDR.BIN, linked at 0x800000) is produced. The other link base build.sh knows,
 # 0x80c000, leaves _end at 0x908a00 -- 7.7 KB below the warm-restart journal -- and the add-on costs 12.8 KB, so that
 # flavour does not link with Chinese in it. It is the same 7.7 KB that limits NOVALANG.BIN there, so translations were
-# never roomy in it either; the payload has 55 KB and is what the camera actually boots.
+# never roomy in it either; the payload has ~50 KB and is what the camera actually boots.
 #
-# No Python and no decrypted firmware needed, and nothing outside out/cn/cam/ is written.
+# No decrypted firmware is needed for FW=12, and nothing outside out/cn/ is written.
 set -e
 cd "$(dirname "$0")/.."
-B=build.sh
-SDK=${SDK:-sdk}; FW=${FW:-12}; FWDEF="-DNOVA_FW=$FW"
-OUT=out/cn/cam; mkdir -p "$OUT" "$OUT/test"
+DEVDIR=$PWD; B=$DEVDIR/build.sh
+FW=${FW:-12}; FLAVOUR=${FLAVOUR:-both}
+
+if [ "$FW" = 13 ]; then
+    SDK=sdk13; ROOT=$DEVDIR/out/v13/tree; OUT=$DEVDIR/out/cn/cam13
+    if [ ! -f "$ROOT/src/i18n.c" ]; then
+        echo "FW=13: no rewritten tree yet, generating it (this needs the decrypted firmware images)"
+        PY=${PY:-py -3} GX80_ROOT=${GX80_ROOT:-$DEVDIR/../../gx85-prime/research} FW=13 sh $B
+    fi
+    rm -rf "$ROOT/cn"; cp -r "$DEVDIR/cn" "$ROOT/cn"     # so i18n_renamed.c picks up the rewritten src/i18n.c
+else
+    SDK=sdk; ROOT=$DEVDIR; OUT=$DEVDIR/out/cn/cam
+fi
+FWDEF="-DNOVA_FW=$FW"
+mkdir -p "$OUT" "$OUT/test"
 
 # clang/ld.lld/llvm-objcopy are not always on PATH (on Windows they usually are not)
 for t in clang ld.lld llvm-objcopy llvm-nm; do
@@ -43,6 +61,7 @@ eval "CF=\"$CF\""                                  # expand $SDK / $FWDEF inside
 LIST=$(echo "$LIST" | sed 's/ i18n//')             # src/i18n.c is compiled through cn/src/i18n_renamed.c instead
 CN="cn/src/cn.c cn/src/cn_hooks.c cn/src/i18n_renamed.c"
 
+cd "$ROOT"
 one() {   # $1 = flavour (release|test), $2 = output dir
     T=$(mktemp -d -p .); FX=""; LU=""
     if [ "$1" = test ]; then FX="-DNOVA_TEST"; for s in $TESTSYMS; do LU="$LU -u $s"; done; fi
@@ -58,10 +77,9 @@ one() {   # $1 = flavour (release|test), $2 = output dir
     rm -rf $T
     END=$(grep ' _end$' $2/nova_payload.sym | cut -c1-8)
     FREE=$((0x90a800 - 0x$END))
-    echo "$1: $(stat -c %s $2/GX80LDR_nova.BIN) B GX80LDR_nova.BIN; _end 0x$END, $FREE B of free RAM for the glyph cache"
+    echo "fw$FW $1: $(stat -c %s $2/GX80LDR_nova.BIN) B GX80LDR_nova.BIN; _end 0x$END, $FREE B of free RAM for the glyph cache"
     [ "$FREE" -ge 20480 ] || echo "     WARNING: only $FREE B free; the engine wants ~20 KB of glyph arena to stay quiet"
 }
 
-FLAVOUR=${FLAVOUR:-both}
 [ "$FLAVOUR" = test ] || one release "$OUT"
 [ "$FLAVOUR" = release ] || one test "$OUT/test"

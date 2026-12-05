@@ -34,9 +34,12 @@ int  cn_io_open(const char *path); int cn_io_read(void *dst, u32 n); int cn_io_s
 #define CN_HOTMAX 48                     /* glyphs prefilled per font at most (the hot prefix of the file) */
 
 typedef struct { u8 id, px; u16 n; u32 idx, blob, blob_len; u16 hot; } cnf_t;
-typedef struct { u16 tg, off, len; u8 by, h; } cslot;   /* tg = tag << 10 | gi, tag = font id + 1 (0 = empty) */
-#define SLOT_TAG(e) ((e)->tg >> 10)
-#define SLOT_GI(e)  ((e)->tg & 1023)
+/* tg = tag << 16 | gi, tag = font id + 1 (0 = empty). The glyph index used to be 10 bits, which silently stopped
+ * caching the moment the pack grew past 1024 characters: the top bit of gi spilled into the tag, probe() then saw a
+ * different font and refetched the glyph on every frame. 16 bits costs 1 KiB of slot table and removes the cliff. */
+typedef struct { u32 tg; u16 off, len; u8 by, h; } cslot;
+#define SLOT_TAG(e) ((e)->tg >> 16)
+#define SLOT_GI(e)  ((e)->tg & 0xffff)
 
 static const u8 *strtab; static u16 nstr;
 static const char *pool;
@@ -155,7 +158,7 @@ static int fetch(int id, int gi, cslot *e)
                 if (gused + need <= gcap) { dst = gused; gused += need; }
             }
             if (dst && !cn_io_seek(F->blob + o4 * 4) && cn_io_read(gblob + dst, ln) == (int)ln) {
-                e->tg = (u16)((id + 1) << 10 | gi); e->off = (u16)dst; e->len = ln; e->by = ib[6]; e->h = ib[7];
+                e->tg = (u32)(id + 1) << 16 | (u32)gi; e->off = (u16)dst; e->len = ln; e->by = ib[6]; e->h = ib[7];
                 cn_stats[4]++; cn_stats[7]++; ok = 1;
             }
         }
@@ -229,9 +232,38 @@ static void prefill(void)
         gused += bytes; ghot = gused; cn_stats[5] += bytes; cn_diag[1] = ghot;
     }
 }
+/* ---- one-shot diagnostic: what characters does the firmware's own text actually use? ----
+ * The S9 menu draws every row it does not translate with nm_title(), i.e. with the camera's own Chinese, and that
+ * text is not in any image we can read offline: the UI app builds a UTF-16 block in RAM at 0x051dcd00 from a
+ * compressed resource. Without the character set of that block, deciding what to put in the glyph pack is guesswork
+ * (that is how "智能HDR" came out as "?能HDR", and how the pack ended up missing 250 characters the menus do use).
+ *
+ * Put an empty a:\CNDUMP on the card and the next boot writes a:\CNBITS.BIN: 8192 bytes, one bit per BMP code point,
+ * every UTF-16 unit in the block. Nothing happens without that marker, so a normal card never gets written to.
+ * < 300 distinct characters means the block was not up yet and nothing is written, so it simply retries. */
+#ifndef CN_HOST
+#define CN_TEXT_LO 0x051dcd00u
+#define CN_TEXT_HI 0x05204d00u
+static void cn_dump_text(void)
+{
+    if (cn_io_open("a:\\CNDUMP") != 0) return;          /* no marker: not a maintenance boot */
+    cn_io_close();
+    u32 alen = 0; u8 *bm = arena_base(&alen);
+    if (!bm || alen < 8192) return;
+    for (u32 i = 0; i < 8192; i++) bm[i] = 0;
+    for (u32 a = CN_TEXT_LO; a < CN_TEXT_HI; a += 2) { u16 c = p_peek16(a); bm[c >> 3] |= (u8)(1u << (c & 7)); }
+    int n = 0;
+    for (u32 i = 0; i < 8192; i++) for (int b = 0; b < 8; b++) n += (bm[i] >> b) & 1;
+    if (n > 300) p_file_write("a:\\CNBITS.BIN", bm, 8192);
+}
+#endif
+
 int cn_load(void)
 {
     cn_unload();
+#ifndef CN_HOST
+    cn_dump_text();
+#endif
     u32 alen = 0; u8 *A = arena_base(&alen);
     if (!A || alen < 16384) { cn_stats[1]++; return -1; }
     if (cn_io_open(CN_PATH)) { cn_stats[1]++; return -2; }

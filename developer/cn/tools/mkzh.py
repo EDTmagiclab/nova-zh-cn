@@ -71,6 +71,18 @@ def english():
             if l.strip() and not l.startswith('#')]
 
 
+def chars_from_extra():
+    """CJK characters the firmware's own menu titles need -- see cn/lang/extra_chars.txt for why they are here."""
+    path = os.path.join(CN, 'lang', 'extra_chars.txt')
+    if not os.path.exists(path):
+        return set()
+    out = set()
+    for line in open(path, encoding='utf-8'):
+        if not line.startswith('#'):
+            out |= {c for c in line if ord(c) >= 0x2e80}
+    return out
+
+
 def rle(values):
     out = bytearray(); i = 0; n = len(values)
     while i < n:
@@ -111,6 +123,16 @@ def main():
 
     # characters, most used first (ties by code point: reproducible)
     cnt = Counter(c for v in tr.values() for c in v if ord(c) >= 0x2e80)
+    # ... plus the characters the firmware's own menu titles can draw. row_label() falls back to nm_title() for
+    # rows it does not translate (match == 2), and on a body set to Chinese that title is Chinese; without these
+    # glyphs it comes out as "?". Count 0 keeps them behind every character zh.txt actually uses.
+    n_extra = 0
+    for c in chars_from_extra():
+        if c not in cnt:
+            cnt[c] = 0
+            n_extra += 1
+    if n_extra:
+        print('%d extra characters for the firmware\'s own titles (cn/lang/extra_chars.txt)' % n_extra)
     chars = [c for c, _ in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))]
     occ = sum(cnt.values())
     cps = [ord(c) for c in chars]

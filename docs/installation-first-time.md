@@ -13,6 +13,10 @@ full text is in `LICENSE.txt` in the installer folder; third-party components ar
 You do this **once per camera**, with the camera connected to a computer. After that you never need the computer for
 NOVA again: NOVA and its updates are plain files on the SD card (see [After installing](#after-installing)).
 
+**Language:** the installer speaks English and Chinese (简体中文). It uses the language of your system; to override
+that, start it with `NOVA_LANG=zh` (or `NOVA_LANG=en`), or run the text version with `--lang zh`. The log file it
+writes stays in English, so it can be sent to the project either way.
+
 ---
 
 ## In one paragraph
@@ -136,13 +140,13 @@ Press **Install NOVA** on the first screen to start.
 5. **Finish.** One last restart of the camera; the installer checks everything, puts NOVA on the card and tells you
    what to do next.
 
-**On a Japanese GX7 Mark II** the camera's platform code is `GX7M2`, not `GX80_`, and it only accepts an update
-file named `<platform code>V<version>.bin` — the installer therefore builds `GX7M2V13.bin` (same bytes as
-`GX80_V13.bin`, only the name differs). That body also appears to ignore the update when the card root holds
-anything besides the update file, so during Update 1, the cold-start repair and Update 2 every other entry is moved
-into `DCIM/NOVAHOLD/` (files get a `.hold` suffix) and the root is left with the update file alone plus `DCIM`.
-Update 2 can then not run the SD loader test from the same card; that test moves to the cold-start repair step,
-which writes `GX80LDR.BIN` alone to the root. Finish restores the card and installs NOVA as usual.
+**On a Japanese GX7MK2** (sold elsewhere as the GX7 Mark II, the same body as the GX85) the camera's platform code is
+`GX7M2`, not `GX80_`, and it only accepts an update file named `<platform code>V<version>.bin` — the installer therefore
+builds `GX7M2V13.bin` (same bytes as `GX80_V13.bin`, only the name differs). That body also appears to ignore the update
+when the card root holds anything besides the update file, so during Update 1, the cold-start repair and Update 2 every
+other entry is moved into `DCIM/NOVAHOLD/` (files get a `.hold` suffix) and the root is left with the update file alone
+plus `DCIM`. Update 2 can then not run the SD loader test from the same card; that test moves to the cold-start repair
+step, which writes `GX80LDR.BIN` alone to the root. Finish restores the card and installs NOVA as usual.
 
 **How to check it worked:** the last screen says **All done**, with a green tick on every stage.
 

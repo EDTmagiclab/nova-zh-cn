@@ -1,0 +1,37 @@
+# Characters the camera's own text can put on screen.
+#
+# The S9 menu shows some rows with the firmware's own title instead of a translated one: src/s9menu.c
+# row_label() only consults tr() when row.match != 2, and nm_title() returns the title in the *camera's*
+# language. On a body set to Chinese that title is Panasonic's Chinese ("智能HDR", "智能手持夜景拍摄"),
+# so the glyph pack has to be able to draw it even though no entry in zh.txt uses those characters --
+# otherwise they come out as "?".
+#
+# Provenance: every CJK character in the firmware's UI text resource -- postboot5, decoded as UTF-8, the
+# <title id="..."> / <group> trees that Panasonic ships in all 11 menu languages. nm_title() reads a UTF-16
+# block in RAM (0x051dcd00..0x05204d00) built from this resource at boot, so the resource is the superset
+# to take: 796 characters, of which 577 are not used by zh.txt. Both Dream Han Sans faces cover all of them.
+#
+# Checked against the resource, not just against the screenshot: 2315 <title> entries, 408 distinct Han
+# characters across them, 0 of them missing from the pack. Kana and hangul are deliberately not included --
+# they are only reachable with the camera set to Japanese or Korean, and cn.c only serves cp >= 0x2e80 Han.
+#
+# Regenerate after a firmware update by decoding the decrypted postboot5 block as UTF-8 and collecting every
+# character with ord(c) >= 0x2e80 from the <title>/<group> text, sorted by code point.
+
+一丠中丮义乡井亮人优伷位低作佳使侱俟倇倠值偏停側偵偸偺偿傇像僠償先光兛全关具再写冲冷准几凪出分切
+创利制刻前剪創力功务动助効劻勑動勠勮包區卉单南単卟印即厠古可吅同名后味和咕咠品唧啓喓喠單嗱嘀噠器
+噹嚫回囲围图囿圈圍圖圜地场坠垂型埌基堙堯場堽塈塕塠塯塷墯夕多夜夠夢天央奕奘姁娠媌媪媭嬠嬥孅子孩定
+实宠宽富寠寬寸对尉對小尺尾峑峠峰巐巠师帮幅幡平幻序应庠度开式张弧弱張強强录彩影彻後徟復循微徱忠快
+怀态恺悞悠想愁意感態慢慧憢應手扑択拍择括持指换探掤接控提換搏搯搹摄摎摵摸播撮擇攝放效散数整數料方
+无日旧时昉明易星显時晎晚普景晰晴智暉暖暗暭暴曇曙曝有本术机条松枚果柔标栦栯样根格桅桷梈梔條梯棕楧
+槑槠槨槵樍標模樣横樫機橸檓檧檸櫫櫸次款止正步歶比氁気氛氠水沖法洑洮活测浦浪深淺清減渡温測渰準溫滑
+滤滵漂漫漽潑澑濾瀂灘灨灯炢炫点炽烠無焤焦焵然焼煋煘煢煣照熱燆燈燱燹爊爍爢爱片物特牼犺狠狡独猖猠獢
+玠玩环现理琉琲瑁瑠璢璪環璵甜生用画畣畫疚疢痱癠発白的皠皢盅目盱直相眒眢眬眼睛督瞢瞳矈砄砉砯砱硁硠
+硡硫确硯硷碕碡碢碥碯碰碱磉示禁禠禡禢种秒秡秣秤称移程稩種稱穡空窢竎竕竡笁笒笠箢箱篡篢篫簙簡簲籘籚
+籡类粒粗粠粡粢精糌糠糡約紅紊紝素細紱絞絢絲続綠綱網練緻縉縗縠縢縦纂纠红纨细络绡绢缙缠缢缬缮网置美
+羠羢羪翈翖翡耀者耋耠耩耱聘聚肄肌肖肤肻背胏能脸腴膚膻臉臤自舀舊舭良色艳艸艺芒芖芧花苤茐茜茟荤莁莠
+莤萹葀葯蓀蓝蔚藍藝蘍虡虬虺蚅蚕蛀蝶蠯蠱衅術衕衡补表衯衷袯裁補規觉觡触觸訂計記設許詐認誡說調諁諙諛
+諷諺識譮譶计论设诙诸调谈谕谱谽豈豎象豯貈負賂質賰賴賸賽贇负质费赤越趨趫跃路跳跼踪蹕蹝蹤蹨躍軈軉軟
+軽轻过运连迢迣追逆选逐速連逳運選邢郛部鄵酷重量釺鈙鈱鈳銧銮鋮錄録鎨鎿鏕鏡鏣鐆鐘鐱鑩钚钟钩铎镜門閃
+閉開閒間關门闪闭间阙阱阳阴降陰陽隔隴雰霞露青靡面鞪鞾順頌頭頯頱顅顔類顯顲顷顺颗風颪风飕食飡餇餘餚
+饰駤騠驅驓驱高髭鬑鮢鮮鯨鰱鱕鱢鲜鲣鲱鲽鳰鳹鸤鸱黑點黡齉齡

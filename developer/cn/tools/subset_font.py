@@ -31,6 +31,18 @@ def chars_from_zh():
     return out
 
 
+def chars_from_extra():
+    """Characters the firmware's own menu titles need -- see cn/lang/extra_chars.txt for why they are here."""
+    path = os.path.join(CN, 'lang', 'extra_chars.txt')
+    if not os.path.exists(path):
+        return set()
+    out = set()
+    for line in open(path, encoding='utf-8'):
+        if not line.startswith('#'):
+            out |= {c for c in line if ord(c) >= 0x2e80}
+    return out
+
+
 def find_face(src, w):
     for pat in ('DreamHanSansCN-%s.ttf' % w, 'DreamHanSansCN-%s.otf' % w, '*%s*.ttf' % w, '*%s*.otf' % w):
         hits = sorted(glob.glob(os.path.join(src, pat)))
@@ -44,7 +56,7 @@ def main():
     ap.add_argument('--src', default=os.environ.get('DREAM_HAN_SANS_DIR', 'C:/Windows/Fonts'))
     ap.add_argument('--out', default=os.path.join(CN, 'fonts'))
     a = ap.parse_args()
-    chars = chars_from_zh()
+    chars = chars_from_zh() | chars_from_extra()
     print('%d characters (hanzi + full-width punctuation)' % len(chars))
     os.makedirs(a.out, exist_ok=True)
     for w, name in FACES:
